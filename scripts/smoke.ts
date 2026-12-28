@@ -25,6 +25,17 @@ async function check<T>(product: string, run: () => Promise<T>): Promise<T | und
 }
 
 const example = lines.water.mr;
+if (process.argv[2] === "--chat-only") {
+  const reply = await check("Sarvam 105B", () => watchman(
+    example, rooms[0].goal, example, "correction", report,
+  ));
+  if (reply) {
+    console.log(reply.mr);
+    console.log(reply.roman);
+  }
+  console.table(reports);
+  process.exit(failures ? 1 : 0);
+}
 const mp3 = await check("Bulbul", () => speak(example, report));
 const input = process.argv[2];
 const audio = input ? await readFile(input) : mp3 ? Buffer.from(mp3, "base64") : null;
