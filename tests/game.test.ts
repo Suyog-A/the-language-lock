@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { assess, gameReducer, initialGame } from "../lib/game.ts";
+import { checkWav, encodeWav } from "../lib/wav.ts";
+
+const scores = { intent: .92, marathi: .95, polite: .89, rude: .04, natural: .90 };
+
+test("understandable beginner Marathi passes and receives a correction", () => {
+  const result = assess({ ...scores, natural: .21 }, 0);
+  assert.equal(result.passed, true);
+  assert.equal(result.needsCorrection, true);
+});
+
+test("the final door requires respect, and English and insults cannot pass", () => {
+  assert.equal(assess({ ...scores, polite: .12 }, 2).passed, false);
+  assert.equal(assess({ ...scores, marathi: .06 }, 0).passed, false);
+  assert.equal(assess({ ...scores, rude: .92 }, 0).passed, false);
+  assert.equal(assess(scores, 2).passed, true);
+});
+
+test("code makes the key and door state transitions and keeps practice history", () => {
+  let game = gameReducer(initialGame, { type: "start" });
+  game = gameReducer(game, { type: "hint" });
+  assert.equal(game.remaining, 80_000);
+  const pass = { type: "turn", passed: true, suspicion: 0 } as const;
+  game = gameReducer(game, pass);
+  game = gameReducer(game, { type: "next" });
+  game = gameReducer(game, { type: "start" });
+  game = gameReducer(game, pass);
+  assert.equal(game.phase, "find");
+  game = gameReducer(game, { type: "spot", correct: false });
+  assert.equal(game.suspicion, 15);
+  game = gameReducer(game, { type: "spot", correct: true });
+  game = gameReducer(game, { type: "next" });
+  game = gameReducer(game, { type: "start" });
+  game = gameReducer(game, pass);
+  assert.equal(game.phase, "escaped");
+  assert.deepEqual(game.results.map(entry => entry.helped), [true, false, false]);
+});
+
+test("time and suspicion can fail a room, and retry resets its meters", () => {
+  let game = gameReducer(initialGame, { type: "start" });
+  game = gameReducer(game, { type: "tick", ms: 86_000 });
+  assert.equal(game.phase, "failed");
+  game = gameReducer(game, { type: "retry" });
+  assert.equal(game.remaining, 85_000);
+  game = gameReducer(game, { type: "start" });
+  game = gameReducer(game, { type: "turn", passed: false, suspicion: 100 });
+  assert.equal(game.phase, "failed");
+});
+
+test("the browser WAV format accepts a signal, rejects quiet audio and caps size", async () => {
+  const signal = Float32Array.from({ length: 48_000 * 9 }, (_, index) => 0.08 * Math.sin(index / 10));
+  const audio = encodeWav(signal, 48_000);
+  assert.equal(audio.size, 256_044);
+  assert.equal(await checkWav(new File([audio], "voice.wav")), "valid");
+  assert.equal(await checkWav(new File([encodeWav(new Float32Array(16_000), 16_000)], "quiet.wav")), "silence");
+  assert.equal(await checkWav(new File(["bad"], "bad.wav")), "invalid");
+});

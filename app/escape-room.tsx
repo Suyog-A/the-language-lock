@@ -1,0 +1,331 @@
+"use client";
+
+import { useEffect, useReducer, useRef, useState, type FormEvent } from "react";
+import { lines, rooms, type LineId } from "../data/story.ts";
+import { helpLanguage, recordingSeconds, targetLanguage } from "../data/settings.ts";
+import { gameReducer, hintCosts, initialGame } from "../lib/game.ts";
+import { record } from "../lib/record.ts";
+import type { SpokenLine, Turn } from "../lib/turn.ts";
+import type { Timing } from "../lib/sarvam.ts";
+import { LibraryScene } from "./library-scene";
+
+type LineMedia = { audio?: string; en: string; warnings: string[]; timings: Timing[] };
+type Activity = "mic" | "recording" | "turn" | "audio" | null;
+
+function Phrase({ id, play }: { id: LineId; play?: (id: LineId) => void }) {
+  const line = lines[id];
+  return <div className="phrase">
+    <div><strong lang="mr">{line.mr}</strong><span>{line.roman}</span><small>{line.en}</small></div>
+    {play && <button className="icon" aria-label={`Play “${line.en}”`} onClick={() => play(id)}>▶</button>}
+  </div>;
+}
+
+function Subtitle({ spoken, english, replay, label }: {
+  spoken: SpokenLine; english?: string; replay?: () => void; label: string;
+}) {
+  const line = "fixed" in spoken ? lines[spoken.fixed] : spoken.line;
+  return <div className="subtitle"><div className="speaker-name">{label}</div>
+    <p lang="mr">{line.mr}</p>
+    <div className="subtitle-actions">
+      {replay && <button type="button" onClick={replay}>▶ Replay</button>}
+      <details key={line.mr}><summary>Show translation</summary><span>{line.roman}</span><span>{english || line.en}</span></details>
+    </div>
+  </div>;
+}
+
+export function EscapeRoom() {
+  const [game, dispatch] = useReducer(gameReducer, initialGame);
+  const [activity, setActivity] = useState<Activity>(null);
+  const [typed, setTyped] = useState("");
+  const [typing, setTyping] = useState(false);
+  const [message, setMessage] = useState("");
+  const [transcript, setTranscript] = useState("");
+  const [timings, setTimings] = useState<Timing[]>([]);
+  const [heard, setHeard] = useState<SpokenLine | null>(null);
+  const [correction, setCorrection] = useState<SpokenLine | null>(null);
+  const [subtitles, setSubtitles] = useState<Partial<Record<LineId, string>>>({});
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const media = useRef(new Map<LineId, LineMedia>());
+  const recorder = useRef<Awaited<ReturnType<typeof record>> | null>(null);
+  const lock = useRef<Activity>(null);
+  const stage = rooms[game.room];
+  const counting = game.phase === "speak" || game.phase === "find";
+  const seconds = Math.ceil(game.remaining / 1000);
+
+  useEffect(() => {
+    if (!counting || (activity && activity !== "recording")) return;
+    let previous = performance.now();
+    const interval = window.setInterval(() => {
+      const now = performance.now();
+      const ms = now - previous;
+      previous = now;
+      dispatch({ type: "tick", ms });
+    }, 100);
+    return () => window.clearInterval(interval);
+  }, [counting, activity]);
+
+  useEffect(() => {
+    if (game.phase === "failed" && recorder.current) {
+      recorder.current.finish(false);
+      recorder.current = null;
+      lock.current = null;
+      setActivity(null);
+    }
+  }, [game.phase]);
+
+  useEffect(() => () => {
+    recorder.current?.finish(false);
+    audio.current?.pause();
+  }, []);
+
+  function busy(next: Activity) {
+    lock.current = next;
+    setActivity(next);
+  }
+
+  function stopAudio() {
+    audio.current?.pause();
+    audio.current = null;
+  }
+
+  function startAudio(base64: string) {
+    stopAudio();
+    const player = new Audio("data:audio/mpeg;base64," + base64);
+    audio.current = player;
+    void player.play().catch(() => {
+      if (audio.current === player) setMessage(previous => previous || "Tap Replay to hear the watchman.");
+    });
+  }
+
+  async function loadLine(id: LineId): Promise<LineMedia> {
+    const cached = media.current.get(id);
+    if (cached) return { ...cached, timings: [] };
+    const response = await fetch("/api/line?id=" + id, { signal: AbortSignal.timeout(20_000) });
+    if (!response.ok) throw new Error("Could not load the phrase audio. Please retry.");
+    const result = await response.json() as LineMedia;
+    if (!result.warnings.length) media.current.set(id, result);
+    setSubtitles(previous => ({ ...previous, [id]: result.en }));
+    return result;
+  }
+
+  async function playLine(id: LineId) {
+    if (lock.current) return;
+    busy("audio");
+    setMessage("");
+    try {
+      const result = await loadLine(id);
+      if (result.timings.length) setTimings(result.timings);
+      if (result.audio) startAudio(result.audio);
+      if (result.warnings.length) setMessage(result.warnings.join(" "));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Audio is unavailable.");
+    } finally {
+      busy(null);
+    }
+  }
+
+  async function submit(input: string | Blob) {
+    if ((lock.current && lock.current !== "recording") || game.phase !== "speak") return;
+    busy("turn");
+    stopAudio();
+    setMessage("");
+    setTimings([]);
+    const form = new FormData();
+    form.set("room", String(game.room));
+    if (typeof input === "string") form.set("text", input);
+    else form.set("audio", input, "marathi.wav");
+    try {
+      const response = await fetch("/api/turn", { method: "POST", body: form, signal: AbortSignal.timeout(45_000) });
+      const result = await response.json() as Turn | { error: string; timings: Timing[] };
+      setTimings(result.timings || []);
+      if ("error" in result) {
+        setMessage(result.error);
+        return;
+      }
+      setTranscript(result.transcript);
+      setTyped("");
+      setHeard(result.reply);
+      setCorrection(result.correction || null);
+      dispatch({ type: "turn", passed: result.passed, suspicion: result.suspicion, transcript: result.transcript });
+      let warnings = [...result.warnings];
+      if ("fixed" in result.reply) {
+        try {
+          const fixed = await loadLine(result.reply.fixed);
+          setTimings([...result.timings, ...fixed.timings]);
+          if (fixed.audio) startAudio(fixed.audio);
+          warnings = [...warnings, ...fixed.warnings];
+        } catch {
+          warnings.push("The watchman’s audio could not load. Tap Replay to try again.");
+        }
+      } else if (result.reply.audio) startAudio(result.reply.audio);
+      setMessage([...new Set(warnings)].join(" "));
+    } catch {
+      setMessage("The request could not finish. Check your connection and try again.");
+    } finally {
+      busy(null);
+    }
+  }
+
+  async function toggleMic() {
+    if (recorder.current) {
+      recorder.current.finish(true);
+      recorder.current = null;
+      return;
+    }
+    if (lock.current || game.phase !== "speak") return;
+    busy("mic");
+    stopAudio();
+    setMessage("");
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) throw new Error("Microphone unavailable");
+      const capture = await record(clip => {
+        recorder.current = null;
+        void submit(clip);
+      });
+      recorder.current = capture;
+      busy("recording");
+    } catch {
+      busy(null);
+      setTyping(true);
+      setMessage("Microphone unavailable. Allow microphone access in your browser or type a Marathi reply below.");
+    }
+  }
+
+  function startRoom() {
+    if (lock.current) return;
+    dispatch({ type: "start" });
+    setHeard({ fixed: stage.intro });
+    void playLine(stage.intro);
+  }
+
+  function changeRoom(action: "next" | "retry") {
+    if (lock.current) return;
+    stopAudio();
+    dispatch({ type: action });
+    setHeard(null);
+    setCorrection(null);
+    setTranscript("");
+    setMessage("");
+    setTyped("");
+    setTimings([]);
+  }
+
+  function pickSpot(correct: boolean) {
+    if (lock.current) return;
+    dispatch({ type: "spot", correct });
+    if (correct) {
+      setHeard({ fixed: "found" });
+      void playLine("found");
+    } else setMessage("Nothing there. Replay the watchman’s directions and try another spot.");
+  }
+
+  function sendTyped(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (typed.trim()) void submit(typed.trim());
+  }
+
+  function renderSpoken(spoken: SpokenLine, label: string) {
+    if ("fixed" in spoken) {
+      const id = spoken.fixed;
+      return <Subtitle spoken={spoken} english={subtitles[id]} replay={() => void playLine(id)} label={label} />;
+    }
+    const recording = spoken.audio;
+    return <Subtitle spoken={spoken} replay={recording ? () => { if (!lock.current) startAudio(recording); } : undefined} label={label} />;
+  }
+
+  return <main className="shell">
+    <header className="topbar">
+      <div className="brand"><span className="lock-mark" aria-hidden="true" /><div>The language Lock<small>A Marathi voice escape room</small></div></div>
+      <span className="languages">{targetLanguage.name} practice · {helpLanguage.name} help</span>
+    </header>
+
+    <nav className="stages" aria-label="Room progress">{rooms.map((room, index) => <span key={room.title}
+      aria-current={index === game.room ? "step" : undefined} className={index === game.room ? "current" : index < game.room ? "done" : ""}>
+      <b>{index < game.room ? "✓" : String(index + 1).padStart(2, "0")}</b>{room.location}
+    </span>)}</nav>
+
+    <div className="board">
+      <div className="left-pane">
+        <LibraryScene room={game.room} phase={game.phase} suspicion={game.suspicion} onSpot={pickSpot} />
+        <div className="meters">
+          <div><span>Time left</span><strong className={seconds <= 15 ? "low" : ""}>
+            {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+          </strong>{counting && activity && activity !== "recording" && <small>Paused</small>}</div>
+          <div><span>Suspicion</span><progress max={100} value={game.suspicion} aria-label="Suspicion" /><small>{game.suspicion}%</small></div>
+        </div>
+        {heard && renderSpoken(heard, "The watchman")}
+        {transcript && <p className="transcript">Your reply <span lang="mr">{transcript}</span></p>}
+        {correction && renderSpoken(correction, game.phase === "speak" ? "Try saying" : "A more natural way to say it")}
+      </div>
+
+      <section className="panel" aria-labelledby="goal">
+        <span className="eyebrow">{game.phase === "escaped" ? "Library escaped" : `Room ${game.room + 1} of ${rooms.length}`}</span>
+        <h1 id="goal">{game.phase === "escaped" ? "You found your way out." : stage.title}</h1>
+        {game.phase !== "escaped" && <p className="objective">{stage.task}</p>}
+        {game.phase === "lesson" && <>
+          <h2>Three useful phrases</h2>
+          <div className="phrases">{stage.phrases.map(id => <Phrase key={id} id={id} play={id => void playLine(id)} />)}</div>
+          <button className="primary" disabled={Boolean(activity)} onClick={startRoom}>Start room <span aria-hidden="true">→</span></button>
+          <p className="fine">The timer starts when you enter the room.</p>
+        </>}
+        {game.phase === "speak" && <>
+          <button className={`primary mic ${activity === "recording" ? "recording" : ""}`}
+            disabled={Boolean(activity && activity !== "recording")} onClick={() => void toggleMic()}>
+            {activity === "recording" ? "■  Stop recording" : activity === "turn" ? "Listening to your reply…" : activity === "mic" ? "Opening microphone…" : "Speak Marathi"}
+          </button>
+          <p className="fine">{activity === "recording" ? "Say your phrase now." : `Record up to ${recordingSeconds} seconds.`}</p>
+          <button className="text-button" onClick={() => setTyping(!typing)}>{typing ? "Hide typed reply" : "Type a reply instead"}</button>
+          {typing && <form onSubmit={sendTyped}>
+            <label htmlFor="typed">Marathi in Devanagari or Latin letters</label>
+            <div className="type-row"><input id="typed" value={typed} onChange={event => setTyped(event.target.value)} maxLength={240} autoComplete="off" required />
+              <button disabled={Boolean(activity) || !typed.trim()} type="submit">Send</button></div>
+          </form>}
+          <div className="hints">
+            <button disabled={game.hints >= 3 || Boolean(activity)} onClick={() => {
+              dispatch({ type: "hint" });
+              const id = stage.hints[game.hints];
+              if (game.hints === 2 && game.remaining > hintCosts[2] * 1000) void playLine(id);
+              else if (id && game.remaining > hintCosts[game.hints] * 1000) {
+                busy("audio");
+                void loadLine(id).then(result => {
+                  setTimings(result.timings);
+                  if (result.warnings.length) setMessage(result.warnings.join(" "));
+                }).catch(() => setMessage("Hint translation could not load. The phrase below is available."))
+                  .finally(() => busy(null));
+              }
+            }}>{game.hints >= 3 ? "All hints revealed" : `Reveal hint · −${hintCosts[game.hints]}s`}</button>
+            {game.hints > 0 && <>
+              <Phrase id={stage.hints[game.hints - 1]} play={game.hints === 3 ? id => void playLine(id) : undefined} />
+              <p className="fine">{subtitles[stage.hints[game.hints - 1]]}</p>
+            </>}
+          </div>
+        </>}
+        {game.phase === "find" && <p className="feedback">Listen to the directions, then choose where to look in the room.</p>}
+        {game.phase === "cleared" && <>
+          {game.room === 0 && <div className="feedback"><strong>Note on the bottle</strong><Phrase id="note" /></div>}
+          {game.room === 1 && <p className="feedback">You have the key. The library exit is ahead.</p>}
+          <button className="primary" disabled={Boolean(activity)} onClick={() => changeRoom("next")}>Next room <span aria-hidden="true">→</span></button>
+        </>}
+        {game.phase === "failed" && <>
+          <p className="feedback">{game.remaining <= 0 ? "Time ran out." : "The watchman is too suspicious."} You can try this room again.</p>
+          <button className="primary" disabled={Boolean(activity)} onClick={() => changeRoom("retry")}>Retry room</button>
+        </>}
+        {game.phase === "escaped" && <div className="end-card">
+          {[false, true].map(helped => <section key={String(helped)}><h2>{helped ? "Phrases you used with hints" : "Phrases you used without hints"}</h2>
+            {game.results.filter(result => result.helped === helped).length === 0 && <p className="fine">None this run.</p>}
+            {game.results.filter(result => result.helped === helped).map(result => <div className="phrase" key={result.room}><div><strong>{result.transcript}</strong><small>{rooms[result.room].task}</small></div></div>)}
+          </section>)}
+          <h2>Practise this again</h2>
+          <Phrase id={rooms[game.results.find(result => result.helped)?.room ?? 2].hints[2]} play={id => void playLine(id)} />
+          <button className="primary" onClick={() => window.location.reload()}>Play again</button>
+        </div>}
+        <p className="status" role="status">{message}</p>
+      </section>
+    </div>
+    {timings.length > 0 && <details className="timings" open>
+      <summary>API timings</summary>
+      <ul>{timings.map((entry, index) => <li key={index}>{entry.product} <strong>{entry.ms} ms</strong>{!entry.ok && " · failed"}</li>)}</ul>
+    </details>}
+    <footer>Sarvam Year-End Hackathon · Learn a New Skill</footer>
+  </main>;
+}
