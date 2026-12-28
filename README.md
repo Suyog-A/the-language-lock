@@ -2,7 +2,7 @@
 
 **A Marathi and Kannada voice escape room with English help** for the Sarvam Year-End Hackathon, Learn a New Skill track.
 
-An old library is locked for the night. Ask the watchman for water, follow his directions to the key, then ask him respectfully to open the door. The game welcomes learner pronunciation and phrasing. English instructions and optional subtitles support first-time Marathi speakers.
+An old library is locked for the night. Ask the watchman for water, follow his directions to the key, then ask him respectfully to open the door. In Kannada, you can also choose **Auto to the Metro** to ask for a ride, listen for a fictional fare, and ask the driver to stop. The game welcomes learner pronunciation and phrasing. English instructions and optional subtitles support first-time Marathi speakers.
 
 ## Run it locally
 
@@ -36,7 +36,7 @@ Open [http://localhost:3000](http://localhost:3000), select Marathi or Kannada, 
 | Bulbul v3 | Generates Marathi and Kannada MP3s for the watchman and phrase replay. |
 | Sarvam Translate v1 | Generates English subtitles and hint translations. Authored English remains available if translation fails. |
 
-API shapes come from the [official Sarvam documentation](https://docs.sarvam.ai/). Authored Marathi lines are in `data/story.ts` and Kannada lines are in `data/kannada.ts`. The target and help languages are separate settings in `data/settings.ts`. The React Three Fiber room is separate from the state reducer in `lib/game.ts`. The fixed camera, low-poly geometry, and on-demand rendering keep the scene light. Use the button in the room to switch views. Devices without WebGL 2 use the 2D room automatically.
+API shapes come from the [official Sarvam documentation](https://docs.sarvam.ai/). Authored Marathi lines are in `data/story.ts` and Kannada library lines are in `data/kannada.ts` and the auto-rickshaw story is in `data/auto-kannada.ts`. The target and help languages are separate settings in `data/settings.ts`. The React Three Fiber room is separate from the state reducer in `lib/game.ts`. The fixed camera, low-poly geometry, and on-demand rendering keep the scene light. Use the button in the room to switch views. Devices without WebGL 2 use the 2D room automatically.
 
 ## Deploy on Vercel
 

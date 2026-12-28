@@ -1,19 +1,19 @@
 import type { Scores } from "./sarvam.ts";
-import { linesFor, rooms, type LineId } from "../data/story.ts";
+import { getLine, roomsFor, type ChoiceId, type LibraryLineId, type StoryId } from "../data/story.ts";
 import { defaultTarget, type TargetCode } from "../data/settings.ts";
-import type { SearchSpot } from "../data/scene.ts";
+
 
 export const hintCosts = [5, 10, 15] as const;
 
-function matchesTaughtForm(input: string, id: LineId, language: TargetCode) {
-  const line = linesFor(language)[id];
+function matchesTaughtForm(input: string, id: LibraryLineId, language: TargetCode) {
+  const line = getLine(language, id);
   const normalize = (text: string) => text.normalize("NFC").toLowerCase().replace(/[\p{P}\s]+/gu, "");
   const normalized = normalize(input);
   return normalized === normalize(line.native) || normalized === normalize(line.roman);
 }
 
-export function assess(scores: Scores, roomIndex: number, utterance = "", language: TargetCode = defaultTarget) {
-  const requiresRespect = rooms[roomIndex].requireRespect;
+export function assess(scores: Scores, roomIndex: number, utterance = "", language: TargetCode = defaultTarget, story: StoryId = "library") {
+  const requiresRespect = roomsFor(story)[roomIndex].requireRespect;
   const knownRespectful = requiresRespect && (matchesTaughtForm(utterance, "respectful", language) || matchesTaughtForm(utterance, "open", language));
   const knownCasual = requiresRespect && matchesTaughtForm(utterance, "casual", language);
   const understood = knownRespectful || knownCasual || (scores.intent >= 0.64 && scores.targetLanguage >= 0.58);
@@ -27,21 +27,23 @@ export function assess(scores: Scores, roomIndex: number, utterance = "", langua
 
 export type Phase = "lesson" | "speak" | "find" | "cleared" | "failed" | "escaped";
 export type Game = {
-  room: number; phase: Phase; remaining: number; suspicion: number; hints: number;
+  story: StoryId; room: number; phase: Phase; remaining: number; suspicion: number; hints: number;
   helped: boolean; transcript: string; results: { room: number; helped: boolean; transcript: string }[];
 };
 export type Action = { type: "start" | "hint" | "retry" | "next" }
   | { type: "tick"; ms: number }
   | { type: "turn"; passed: boolean; suspicion: number; transcript?: string }
-  | { type: "spot"; spot: SearchSpot };
+  | { type: "choice"; choice: ChoiceId };
 
-export const keyLocation: SearchSpot = "under-table";
-
-function newRoom(room: number, results: Game["results"], helped = false): Game {
-  return { room, phase: "lesson", remaining: rooms[room].seconds * 1000, suspicion: 0, hints: 0, helped, transcript: "", results };
+function newRoom(story: StoryId, room: number, results: Game["results"], helped = false): Game {
+  return { story, room, phase: "lesson", remaining: roomsFor(story)[room].seconds * 1000, suspicion: 0, hints: 0, helped, transcript: "", results };
 }
 
-export const initialGame = newRoom(0, []);
+export function newGame(story: StoryId): Game {
+  return newRoom(story, 0, []);
+}
+
+export const initialGame = newGame("library");
 
 function checkFailure(game: Game): Game {
   return game.remaining <= 0 || game.suspicion >= 100 ? { ...game, phase: "failed" } : game;
@@ -49,7 +51,7 @@ function checkFailure(game: Game): Game {
 
 function clear(game: Game): Game {
   return {
-    ...game, phase: game.room === rooms.length - 1 ? "escaped" : "cleared",
+    ...game, phase: game.room === roomsFor(game.story).length - 1 ? "escaped" : "cleared",
     results: [...game.results, { room: game.room, helped: game.helped, transcript: game.transcript }],
   };
 }
@@ -70,12 +72,15 @@ export function gameReducer(game: Game, action: Action): Game {
       const updated = checkFailure({ ...game, suspicion: Math.min(100, game.suspicion + action.suspicion) });
       if (updated.phase === "failed" || !action.passed) return updated;
       const accepted = { ...updated, transcript: action.transcript ?? "" };
-      return game.room === 1 ? { ...accepted, phase: "find" } : clear(accepted);
+      return roomsFor(game.story)[game.room].choice ? { ...accepted, phase: "find" } : clear(accepted);
     }
-    case "spot":
+    case "choice": {
       if (game.phase !== "find") return game;
-      return action.spot === keyLocation ? clear(game) : checkFailure({ ...game, suspicion: Math.min(100, game.suspicion + 15) });
-    case "next": return game.phase === "cleared" ? newRoom(game.room + 1, game.results) : game;
-    case "retry": return game.phase === "failed" ? newRoom(game.room, game.results, game.helped) : game;
+      const options = roomsFor(game.story)[game.room].choice;
+      if (!options?.options.some(option => option.id === action.choice)) return game;
+      return action.choice === options.correct ? clear(game) : checkFailure({ ...game, suspicion: Math.min(100, game.suspicion + 15) });
+    }
+    case "next": return game.phase === "cleared" ? newRoom(game.story, game.room + 1, game.results) : game;
+    case "retry": return game.phase === "failed" ? newRoom(game.story, game.room, game.results, game.helped) : game;
   }
 }

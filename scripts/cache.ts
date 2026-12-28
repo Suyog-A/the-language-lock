@@ -1,5 +1,5 @@
 import { readFile, writeFile, rename } from "node:fs/promises";
-import { linesFor, type LineId } from "../data/story.ts";
+import { getLine, linesFor, type LineId } from "../data/story.ts";
 import { targetLanguages, helpLanguage, isTargetCode, type TargetCode } from "../data/settings.ts";
 import { speak, translate, type Timing } from "../lib/sarvam.ts";
 
@@ -21,7 +21,7 @@ for (const language of languages) {
   const entries: Partial<Record<LineId, { source: string; audio: string; en: string }>> =
     JSON.parse(await readFile(path, "utf8"));
   for (const id of Object.keys(lines) as LineId[]) {
-    const line = lines[id];
+    const line = getLine(language, id);
     const hasBlank = line.native.includes("___");
     if (line.native === entries[id]?.source && (entries[id]?.audio || hasBlank) && entries[id]?.en) continue;
     const report = (entry: Timing) => console.log(language, id, entry.product, entry.ms + " ms", entry.ok ? "OK" : "failed");

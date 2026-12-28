@@ -1,4 +1,4 @@
-import { linesFor, type LineId } from "../data/story.ts";
+import { getLine, type LineId } from "../data/story.ts";
 import { helpLanguage, type TargetCode } from "../data/settings.ts";
 import { speak, translate, type Timing } from "./sarvam.ts";
 import marathiSeed from "../data/media-cache.json";
@@ -11,7 +11,7 @@ const pending = new Map<string, Promise<MediaResult>>();
 type MediaResult = { audio?: string; en: string; warnings: string[]; timings: Timing[]; cached: boolean };
 
 export function fixedMedia(id: LineId, language: TargetCode): Promise<MediaResult> {
-  const line = linesFor(language)[id];
+  const line = getLine(language, id);
   const saved = stored[language][id];
   const cacheKey = `${language}:${id}`;
   if (saved?.source === line.native && (saved.audio || line.native.includes("___")) && saved.en) {
@@ -26,7 +26,7 @@ export function fixedMedia(id: LineId, language: TargetCode): Promise<MediaResul
 }
 
 async function loadMedia(id: LineId, language: TargetCode, cacheKey: string): Promise<MediaResult> {
-  const line = linesFor(language)[id];
+  const line = getLine(language, id);
   const entry = memory.get(cacheKey) || {};
   const hasBlank = line.native.includes("___");
   if ((entry.audio || hasBlank) && entry.en) return { ...entry, en: entry.en, warnings: [], timings: [], cached: true };

@@ -1,4 +1,4 @@
-import type { LanguageLine, LineId } from "./story.ts";
+import type { LanguageLine, LibraryLineId } from "./story.ts";
 
 // Kannada teaching copy, with beginner-friendly pronunciation and English help.
 export const kannadaLines = {
@@ -27,4 +27,4 @@ export const kannadaLines = {
   doorIntro: { native: "ಕೀಲಿ ಸಿಕ್ಕಿತು. ಈಗ ಏನು ಮಾಡಲಿ?", roman: "Keeli sikkitu. Eega enu maadali?", en: "You found the key. What shall I do now?" },
   useRespect: { native: "ದಯವಿಟ್ಟು ಸ್ವಲ್ಪ ಗೌರವದಿಂದ ಮಾತನಾಡಿ.", roman: "Dayavittu swalpa gauravadinda maatanaadi.", en: "Please speak to me a little more respectfully." },
   escaped: { native: "ಖಂಡಿತ. ಬಾಗಿಲು ತೆರೆಯುತ್ತೇನೆ.", roman: "Khandita. Baagilu tereyuttene.", en: "Of course. I’ll open the door." },
-} as const satisfies Record<LineId, LanguageLine>;
+} as const satisfies Record<LibraryLineId, LanguageLine>;

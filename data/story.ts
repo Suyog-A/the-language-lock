@@ -1,4 +1,6 @@
 import { kannadaLines } from "./kannada.ts";
+import { autoLines, autoRooms } from "./auto-kannada.ts";
+import { searchSpots, type SearchSpot } from "./scene.ts";
 import type { TargetCode } from "./settings.ts";
 
 // All authored Marathi copy lives here for native-speaker review.
@@ -30,16 +32,30 @@ export const lines = {
   escaped: { native: "नक्की. दार उघडतो.", roman: "Nakki. Daar ughadto.", en: "Of course. I’ll open the door." },
 } as const;
 
-export type LineId = keyof typeof lines;
+export type LibraryLineId = keyof typeof lines;
+export type LineId = LibraryLineId | keyof typeof autoLines;
+export type ChoiceId = SearchSpot | "fare-60" | "fare-80" | "fare-100";
+export type StoryId = "library" | "auto";
 export type LanguageLine = { native: string; roman: string; en: string };
 
-export function linesFor(language: TargetCode): Record<LineId, LanguageLine> {
-  return language === "kn-IN" ? kannadaLines : lines;
+const allKannadaLines = { ...kannadaLines, ...autoLines };
+
+export function linesFor(language: TargetCode): Record<LibraryLineId, LanguageLine> & Partial<Record<LineId, LanguageLine>> {
+  return language === "kn-IN" ? allKannadaLines : lines;
+}
+
+export function storyAvailable(story: unknown, language: TargetCode): story is StoryId {
+  return story === "library" || (story === "auto" && language === "kn-IN");
+}
+
+export function roomsFor(story: StoryId): readonly Room[] {
+  return story === "auto" ? autoRooms : rooms;
 }
 export type Room = {
   title: string; location: string; task: string; goal: string; seconds: number;
   phrases: readonly [LineId, LineId, LineId]; hints: readonly [LineId, LineId, LineId];
   intro: LineId; success: LineId; requireRespect: boolean;
+  choice?: { prompt: string; options: readonly { id: ChoiceId; label: string }[]; correct: ChoiceId; success: LineId; retry: string };
 };
 
 export const rooms: readonly Room[] = [
@@ -48,12 +64,20 @@ export const rooms: readonly Room[] = [
     phrases: ["water", "please", "thanks"], hints: ["waterWord", "waterBlank", "water"], intro: "greeting", success: "bottle", requireRespect: false },
   { title: "The missing key", location: "Library stacks", task: "Ask where the key is, then follow the watchman’s directions.",
     goal: "Ask the watchman where the key is located.", seconds: 90,
-    phrases: ["key", "under", "book"], hints: ["keyWord", "keyBlank", "key"], intro: "keyIntro", success: "direction", requireRespect: false },
+    phrases: ["key", "under", "book"], hints: ["keyWord", "keyBlank", "key"], intro: "keyIntro", success: "direction", requireRespect: false,
+    choice: { prompt: "Listen to the directions, then choose where to look in the room.", options: searchSpots,
+      correct: "under-table", success: "found", retry: "Nothing there. Replay the watchman’s directions and try another spot." } },
   { title: "One last request", location: "Library exit", task: "Respectfully ask the watchman to open the door.",
     goal: "Ask the watchman to open the library door. The intended action is opening the door.",
     seconds: 85, phrases: ["open", "respectful", "casual"], hints: ["doorWord", "doorBlank", "open"], intro: "doorIntro", success: "escaped", requireRespect: true },
 ];
 
 export function isLineId(value: unknown): value is LineId {
-  return typeof value === "string" && Object.hasOwn(lines, value);
+  return typeof value === "string" && Object.hasOwn(allKannadaLines, value);
+}
+
+export function getLine(language: TargetCode, id: LineId): LanguageLine {
+  const line = linesFor(language)[id];
+  if (!line) throw new Error(`Line ${id} is unavailable in ${language}.`);
+  return line;
 }

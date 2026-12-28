@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useReducer, useRef, useState, type FormEvent } from "react";
-import type { SearchSpot } from "../data/scene.ts";
-import { linesFor, rooms, type LineId } from "../data/story.ts";
+import { AutoScene } from "./auto-scene";
+import { getLine, roomsFor, type ChoiceId, type LineId, type StoryId } from "../data/story.ts";
 import { helpLanguage, recordingSeconds, targetLanguages, type TargetCode } from "../data/settings.ts";
-import { gameReducer, hintCosts, initialGame, keyLocation } from "../lib/game.ts";
+import { gameReducer, hintCosts, newGame } from "../lib/game.ts";
 import { record } from "../lib/record.ts";
 import type { SpokenLine, Turn } from "../lib/turn.ts";
 import type { Timing } from "../lib/sarvam.ts";
@@ -14,7 +14,7 @@ type LineMedia = { audio?: string; en: string; warnings: string[]; timings: Timi
 type Activity = "mic" | "recording" | "turn" | "audio" | null;
 
 function Phrase({ id, language, play, english }: { id: LineId; language: TargetCode; play?: (id: LineId) => void; english?: string }) {
-  const line = linesFor(language)[id];
+  const line = getLine(language, id);
   return <div className="phrase">
     <div><strong lang={language}>{line.native}</strong><span>{line.roman}</span><small>{english || line.en}</small></div>
     {play && <button className="icon" aria-label={`Play “${line.en}”`} onClick={() => play(id)}>▶</button>}
@@ -24,7 +24,7 @@ function Phrase({ id, language, play, english }: { id: LineId; language: TargetC
 function Subtitle({ spoken, english, replay, label, language }: {
   spoken: SpokenLine; english?: string; replay?: () => void; label: string; language: TargetCode;
 }) {
-  const line = "fixed" in spoken ? linesFor(language)[spoken.fixed] : spoken.line;
+  const line = "fixed" in spoken ? getLine(language, spoken.fixed) : spoken.line;
   return <div className="subtitle"><div className="speaker-name">{label}</div>
     <p lang={language}>{line.native}</p>
     <div className="subtitle-actions">
@@ -34,9 +34,13 @@ function Subtitle({ spoken, english, replay, label, language }: {
   </div>;
 }
 
-export function EscapeRoom({ language, onLanguageMenu }: { language: TargetCode; onLanguageMenu: () => void }) {
+export function EscapeRoom({ language, story, onLanguageMenu }: { language: TargetCode; story: StoryId; onLanguageMenu: () => void }) {
   const targetLanguage = targetLanguages[language];
-  const [game, dispatch] = useReducer(gameReducer, initialGame);
+  const autoRide = story === "auto";
+  const rooms = roomsFor(story);
+  const speaker = autoRide ? "The driver" : "The watchman";
+  const stepLabel = autoRide ? "Step" : "Room";
+  const [game, dispatch] = useReducer(gameReducer, story, newGame);
   const [activity, setActivity] = useState<Activity>(null);
   const [typed, setTyped] = useState("");
   const [typing, setTyping] = useState(false);
@@ -148,6 +152,7 @@ export function EscapeRoom({ language, onLanguageMenu }: { language: TargetCode;
     const form = new FormData();
     form.set("room", String(game.room));
     form.set("language", language);
+    form.set("story", story);
     if (typeof input === "string") form.set("text", input);
     else form.set("audio", input, "learner.wav");
     try {
@@ -172,13 +177,13 @@ export function EscapeRoom({ language, onLanguageMenu }: { language: TargetCode;
           if (fixed.audio) startAudio(fixed.audio, true);
           warnings = [...warnings, ...fixed.warnings];
         } catch {
-          warnings.push("The watchman’s audio could not load. Tap Replay to try again.");
+          warnings.push("The reply audio could not load. Tap Replay to try again.");
         }
       } else if (result.reply.audio) startAudio(result.reply.audio, true);
       setMessage([...new Set(warnings)].join(" "));
     } catch (error) {
       const timedOut = error instanceof DOMException && error.name === "TimeoutError";
-      setMessage(timedOut ? "The watchman took too long to reply. Try again." : "The request could not finish. Check your connection and try again.");
+      setMessage(timedOut ? `${speaker} took too long to reply. Try again.` : "The request could not finish. Check your connection and try again.");
     } finally {
       busy(null);
     }
@@ -248,13 +253,13 @@ export function EscapeRoom({ language, onLanguageMenu }: { language: TargetCode;
     setTimings([]);
   }
 
-  function pickSpot(spot: SearchSpot) {
-    if (lock.current || game.phase !== "find") return;
-    dispatch({ type: "spot", spot });
-    if (spot === keyLocation) {
-      setHeard({ fixed: "found" });
-      void playLine("found", true);
-    } else setMessage("Nothing there. Replay the watchman’s directions and try another spot.");
+  function pickChoice(choice: ChoiceId) {
+    if (lock.current || game.phase !== "find" || !stage.choice) return;
+    dispatch({ type: "choice", choice });
+    if (choice === stage.choice.correct) {
+      setHeard({ fixed: stage.choice.success });
+      void playLine(stage.choice.success, true);
+    } else setMessage(stage.choice.retry);
   }
 
   function sendTyped(event: FormEvent<HTMLFormElement>) {
@@ -273,39 +278,41 @@ export function EscapeRoom({ language, onLanguageMenu }: { language: TargetCode;
 
   return <main className="shell">
     <header className="topbar">
-      <div className="brand"><span className="lock-mark" aria-hidden="true" /><div>The language Lock<small>A {targetLanguage.name} voice escape room</small></div></div>
+      <div className="brand"><span className="lock-mark" aria-hidden="true" /><div>The language Lock<small>{autoRide ? "Auto to the Metro" : `A ${targetLanguage.name} voice escape room`}</small></div></div>
       <div className="language-tools"><span className="languages">{targetLanguage.name} practice · {helpLanguage.name} help</span>
-        <button type="button" disabled={Boolean(activity)} onClick={onLanguageMenu}>Change language</button></div>
+        <button type="button" disabled={Boolean(activity)} onClick={onLanguageMenu}>{language === "kn-IN" ? "Change story" : "Change language"}</button></div>
     </header>
 
-    <nav className="stages" aria-label="Room progress">{rooms.map((room, index) => <span key={room.title}
+    <nav className="stages" aria-label={autoRide ? "Ride progress" : "Room progress"}>{rooms.map((room, index) => <span key={room.title}
       aria-current={index === game.room ? "step" : undefined} className={index === game.room ? "current" : index < game.room ? "done" : ""}>
       <b>{index < game.room ? "✓" : String(index + 1).padStart(2, "0")}</b>{room.location}
     </span>)}</nav>
 
     <div className="board">
       <div className="left-pane">
-        <LibraryScene room={game.room} phase={game.phase} suspicion={game.suspicion} onSpot={pickSpot} busy={Boolean(activity)} speaking={watchmanSpeaking} />
+        {autoRide
+          ? <AutoScene stage={game.room} phase={game.phase} onChoice={pickChoice} busy={Boolean(activity)} speaking={watchmanSpeaking} />
+          : <LibraryScene room={game.room} phase={game.phase} suspicion={game.suspicion} onSpot={pickChoice} busy={Boolean(activity)} speaking={watchmanSpeaking} />}
         <div className="meters">
           <div><span>Time left</span><strong className={seconds <= 15 ? "low" : ""}>
             {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
           </strong>{counting && activity && activity !== "recording" && <small>Paused</small>}</div>
           <div><span>Suspicion</span><progress max={100} value={game.suspicion} aria-label="Suspicion" /><small>{game.suspicion}%</small></div>
         </div>
-        {heard && renderSpoken(heard, "The watchman", true)}
+        {heard && renderSpoken(heard, speaker, true)}
         {transcript && <p className="transcript">Your reply <span lang={language}>{transcript}</span></p>}
         {correction && renderSpoken(correction, game.phase === "speak" ? "Try saying" : "A more natural way to say it")}
       </div>
 
       <section className="panel" aria-labelledby="goal">
-        <span className="eyebrow">{game.phase === "escaped" ? "Library escaped" : `Room ${game.room + 1} of ${rooms.length}`}</span>
-        <h1 id="goal">{game.phase === "escaped" ? "You found your way out." : stage.title}</h1>
+        <span className="eyebrow">{game.phase === "escaped" ? (autoRide ? "Ride complete" : "Library escaped") : `${stepLabel} ${game.room + 1} of ${rooms.length}`}</span>
+        <h1 id="goal">{game.phase === "escaped" ? (autoRide ? "You made it to the metro." : "You found your way out.") : stage.title}</h1>
         {game.phase !== "escaped" && <p className="objective">{stage.task}</p>}
         {game.phase === "lesson" && <>
           <h2>Three useful phrases</h2>
           <div className="phrases">{stage.phrases.map(id => <Phrase language={language} key={id} id={id} play={id => void playLine(id)} />)}</div>
-          <button className="primary" disabled={Boolean(activity)} onClick={startRoom}>Start room <span aria-hidden="true">→</span></button>
-          <p className="fine">The timer starts when you enter the room.</p>
+          <button className="primary" disabled={Boolean(activity)} onClick={startRoom}>Start {stepLabel.toLowerCase()} <span aria-hidden="true">→</span></button>
+          <p className="fine">The timer starts when you begin.</p>
         </>}
         {game.phase === "speak" && <>
           <button className={`primary mic ${activity === "recording" ? "recording" : ""}`}
@@ -341,15 +348,16 @@ export function EscapeRoom({ language, onLanguageMenu }: { language: TargetCode;
             </>}
           </div>
         </>}
-        {game.phase === "find" && <p className="feedback">Listen to the directions, then choose where to look in the room.</p>}
+        {game.phase === "find" && <p className="feedback">{stage.choice?.prompt}</p>}
         {game.phase === "cleared" && <>
-          {game.room === 0 && <div className="feedback"><strong>Note on the bottle</strong><Phrase language={language} id="note" /></div>}
-          {game.room === 1 && <p className="feedback">You have the key. The library exit is ahead.</p>}
-          <button className="primary" disabled={Boolean(activity)} onClick={() => changeRoom("next")}>Next room <span aria-hidden="true">→</span></button>
+          {!autoRide && game.room === 0 && <div className="feedback"><strong>Note on the bottle</strong><Phrase language={language} id="note" /></div>}
+          {!autoRide && game.room === 1 && <p className="feedback">You have the key. The library exit is ahead.</p>}
+          {autoRide && <p className="feedback">{game.room === 0 ? "The driver agrees to take you. Ask the fare before you get in." : "You heard the fare correctly. Your next stop is the metro entrance."}</p>}
+          <button className="primary" disabled={Boolean(activity)} onClick={() => changeRoom("next")}>Next {stepLabel.toLowerCase()} <span aria-hidden="true">→</span></button>
         </>}
         {game.phase === "failed" && <>
-          <p className="feedback">{game.remaining <= 0 ? "Time ran out." : "The watchman is too suspicious."} You can try this room again.</p>
-          <button className="primary" disabled={Boolean(activity)} onClick={() => changeRoom("retry")}>Retry room</button>
+          <p className="feedback">{game.remaining <= 0 ? "Time ran out." : `${speaker} is too suspicious.`} You can try again.</p>
+          <button className="primary" disabled={Boolean(activity)} onClick={() => changeRoom("retry")}>Retry {stepLabel.toLowerCase()}</button>
         </>}
         {game.phase === "escaped" && <div className="end-card">
           {[false, true].map(helped => <section key={String(helped)}><h2>{helped ? "Phrases you used with hints" : "Phrases you used without hints"}</h2>

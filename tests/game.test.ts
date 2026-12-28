@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assess, gameReducer, initialGame } from "../lib/game.ts";
+import { assess, gameReducer, initialGame, newGame } from "../lib/game.ts";
 import { checkWav, encodeWav } from "../lib/wav.ts";
 import { lines, linesFor } from "../data/story.ts";
 
@@ -41,9 +41,9 @@ test("code makes the key and door state transitions and keeps practice history",
   game = gameReducer(game, { type: "start" });
   game = gameReducer(game, pass);
   assert.equal(game.phase, "find");
-  game = gameReducer(game, { type: "spot", spot: "book" });
+  game = gameReducer(game, { type: "choice", choice: "book" });
   assert.equal(game.suspicion, 15);
-  game = gameReducer(game, { type: "spot", spot: "under-table" });
+  game = gameReducer(game, { type: "choice", choice: "under-table" });
   game = gameReducer(game, { type: "next" });
   game = gameReducer(game, { type: "start" });
   game = gameReducer(game, pass);
@@ -69,4 +69,27 @@ test("the browser WAV format accepts a signal, rejects quiet audio and caps size
   assert.equal(await checkWav(new File([audio], "voice.wav")), "valid");
   assert.equal(await checkWav(new File([encodeWav(new Float32Array(16_000), 16_000)], "quiet.wav")), "silence");
   assert.equal(await checkWav(new File(["bad"], "bad.wav")), "invalid");
+});
+
+test("the Kannada ride unlocks its last step only after the correct fare choice", () => {
+  let game = gameReducer(newGame("auto"), { type: "start" });
+  const pass = { type: "turn", passed: true, suspicion: 0 } as const;
+  game = gameReducer(game, pass);
+  assert.equal(game.phase, "cleared");
+  game = gameReducer(game, { type: "next" });
+  game = gameReducer(game, { type: "start" });
+  game = gameReducer(game, pass);
+  assert.equal(game.phase, "find");
+  const farePuzzle = game;
+  assert.equal(gameReducer(game, { type: "choice", choice: "under-table" }), farePuzzle);
+  game = gameReducer(game, { type: "choice", choice: "fare-60" });
+  assert.equal(game.phase, "find");
+  assert.equal(game.suspicion, 15);
+  game = gameReducer(game, { type: "choice", choice: "fare-80" });
+  assert.equal(game.phase, "cleared");
+  game = gameReducer(game, { type: "next" });
+  game = gameReducer(game, { type: "start" });
+  game = gameReducer(game, pass);
+  assert.equal(game.phase, "escaped");
+  assert.equal(game.results.length, 3);
 });

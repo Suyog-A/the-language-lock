@@ -183,3 +183,36 @@ footer { padding: 24px 0; color: var(--muted); font-size: .75rem; }
   .language-choices { margin-top: 1.3rem; }
   .language-tools { flex-wrap: wrap; gap: .35rem; }
 }
+
+.story-choices .language-choice { align-content: center; gap: .5rem; min-height: 126px; }
+.story-detail { padding-right: 1rem; color: var(--muted); font-size: .82rem; line-height: 1.4; }
+.story-back { margin-top: 1rem; }
+.auto-scene { background: radial-gradient(ellipse at 68% 36%, #96724b, #5d5a51 50%, #3a4c4e); }
+.auto-stage-1 { background: radial-gradient(ellipse at 68% 36%, #88794f, #58675e 50%, #374d50); }
+.auto-stage-2 { background: radial-gradient(ellipse at 68% 36%, #bd935b, #586f6b 50%, #384f54); }
+.auto-street { position: absolute; inset: 0; overflow: hidden; }
+.auto-buildings {
+  position: absolute; inset: 27% 2% 30%; opacity: .72;
+  background: repeating-linear-gradient(90deg, #464a41 0 13%, transparent 13% 15%, #555348 15% 23%, transparent 23% 25%);
+  clip-path: polygon(0 28%, 15% 28%, 15% 3%, 24% 3%, 24% 36%, 40% 36%, 40% 20%, 56% 20%, 56% 40%, 70% 40%, 70% 1%, 82% 1%, 82% 25%, 100% 25%, 100% 100%, 0 100%);
+}
+.auto-road {
+  position: absolute; inset: 62% 0 0;
+  border-top: 7px solid #9b8b6b; background: linear-gradient(160deg, #555653, #323838);
+}
+.auto-road::after {
+  content: ""; position: absolute; height: 3px; width: 100%; top: 52%; background: repeating-linear-gradient(90deg, #d5b77788 0 7%, transparent 7% 15%);
+}
+.auto-vehicle { position: absolute; width: clamp(178px, 42%, 265px); aspect-ratio: 1.58; left: 27%; bottom: 25%; }
+.auto-roof { position: absolute; inset: 0 15% 25% 6%; background: #e2b454; clip-path: polygon(0 0, 67% 0, 76% 14%, 100% 100%, 0 100%); border-radius: 18% 25% 0 0; }
+.auto-window { position: absolute; inset: 15% 19% 41% 15%; background: #252d28; clip-path: polygon(0 0, 73% 0, 100% 100%, 0 100%); }
+.auto-body { position: absolute; inset: 57% 4% 10% 6%; background: linear-gradient(#6d8d4e 0 17%, #456b42 19% 66%, #324e34 67% 100%); border-radius: 0 .8rem .33rem .33rem; }
+.auto-wheel { position: absolute; bottom: 0; width: 21%; aspect-ratio: 1; background: radial-gradient(circle, #9b937a 0 19%, #576160 20% 33%, #242826 34% 68%, #454741 69%); border-radius: 50%; }
+.auto-wheel-back { left: 13%; } .auto-wheel-front { right: 8%; }
+.auto-driver { position: absolute; top: 20%; left: 58%; width: 27%; height: 38%; }
+.auto-driver .watchman-face { bottom: 9%; width: 52%; }
+.metro-sign { position: absolute; right: 12%; top: 23%; padding: .32rem .55rem; border-radius: .2rem; background: #dfce95; color: #313b38; font-size: .66rem; font-weight: 800; letter-spacing: .1em; }
+@media (max-width: 480px) {
+  .story-choices { grid-template-columns: 1fr; }
+  .auto-vehicle { left: 20%; }
+}

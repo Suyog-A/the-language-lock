@@ -1,5 +1,5 @@
 import { assess } from "./game.ts";
-import { linesFor, rooms, type LanguageLine, type LineId } from "../data/story.ts";
+import { getLine, linesFor, roomsFor, type LanguageLine, type LineId, type StoryId } from "../data/story.ts";
 import { helpLanguage, targetLanguages, type TargetCode } from "../data/settings.ts";
 import { judge, speak, SarvamError, transcribe, translate, watchman, type Timing } from "./sarvam.ts";
 
@@ -9,9 +9,9 @@ export type Turn = {
   correction?: SpokenLine; timings: Timing[]; warnings: string[];
 };
 
-export async function runTurn(roomIndex: number, input: string | Blob, timings: Timing[], language: TargetCode): Promise<Turn> {
+export async function runTurn(roomIndex: number, input: string | Blob, timings: Timing[], language: TargetCode, story: StoryId): Promise<Turn> {
   const report = (entry: Timing) => timings.push(entry);
-  const room = rooms[roomIndex];
+  const room = roomsFor(story)[roomIndex];
   const lines = linesFor(language);
   const transcript = typeof input === "string" ? input : await transcribe(input, report, language);
   if (!/[\p{L}]/u.test(transcript)) throw new SarvamError("Saaras", 422, `No speech came through. Try again or type your ${targetLanguages[language].name} reply.`);
@@ -20,17 +20,17 @@ export async function runTurn(roomIndex: number, input: string | Blob, timings: 
     familiar: [lines.casual.native, lines.casual.roman],
   } : undefined;
   const scores = await judge(transcript.slice(0, 240), room.goal, report, registerExamples, language);
-  const decision = assess(scores, roomIndex, transcript, language);
+  const decision = assess(scores, roomIndex, transcript, language, story);
   const warnings: string[] = [];
   let reply: SpokenLine = { fixed: decision.passed ? room.success : decision.needsRespect ? "useRespect" : "retry" };
   let correction: SpokenLine | undefined = room.requireRespect && decision.needsRespect && !decision.passed
     ? { fixed: room.hints[2] } : undefined;
   const needsReply = !decision.passed && !decision.needsRespect;
   const needsCorrection = !correction && (decision.needsCorrection || decision.needsRespect);
-  if (needsReply || needsCorrection) {
+  if ((needsReply || needsCorrection) && !(story === "auto" && decision.passed && room.choice)) {
     try {
-      const example = lines[room.hints[2]];
-      const output = await watchman(transcript.slice(0, 240), room.goal, example.native, needsCorrection ? "correction" : "reply", report, language);
+      const example = getLine(language, room.hints[2]);
+      const output = await watchman(transcript.slice(0, 240), room.goal, example.native, needsCorrection ? "correction" : "reply", report, language, story === "auto" ? "auto-rickshaw driver" : "library watchman");
       const [subtitle, audio] = await Promise.allSettled([
         translate(output.native, language, helpLanguage.code, report),
         speak(output.native, report, language),
