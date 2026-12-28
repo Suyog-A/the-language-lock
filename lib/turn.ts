@@ -14,13 +14,17 @@ export async function runTurn(roomIndex: number, input: string | Blob, timings: 
   const room = rooms[roomIndex];
   const transcript = typeof input === "string" ? input : await transcribe(input, report);
   if (!/[\p{L}]/u.test(transcript)) throw new SarvamError("Saaras", 422, "No speech came through. Try again or type your Marathi reply.");
-  const scores = await judge(transcript.slice(0, 240), room.goal, report);
+  const registerExamples = room.requireRespect ? {
+    respectful: lines.respectful.mr, familiar: lines.casual.mr,
+  } : undefined;
+  const scores = await judge(transcript.slice(0, 240), room.goal, report, registerExamples);
   const decision = assess(scores, roomIndex);
   const warnings: string[] = [];
   let reply: SpokenLine = { fixed: decision.passed ? room.success : decision.needsRespect ? "useRespect" : "retry" };
-  let correction: SpokenLine | undefined;
+  let correction: SpokenLine | undefined = room.requireRespect && decision.needsRespect && !decision.passed
+    ? { fixed: room.hints[2] } : undefined;
   const needsReply = !decision.passed && !decision.needsRespect;
-  const needsCorrection = decision.needsCorrection || decision.needsRespect;
+  const needsCorrection = !correction && (decision.needsCorrection || decision.needsRespect);
   if (needsReply || needsCorrection) {
     try {
       const example = lines[room.hints[2]];

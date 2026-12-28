@@ -43,7 +43,7 @@ export const rooms: readonly Room[] = [
     goal: "Ask the watchman where the key is located.", seconds: 90,
     phrases: ["key", "under", "book"], hints: ["keyWord", "keyBlank", "key"], intro: "keyIntro", success: "direction", requireRespect: false },
   { title: "One last request", location: "Library exit", task: "Respectfully ask the watchman to open the door.",
-    goal: "Ask the watchman to open the door respectfully. The casual familiar imperative is not respectful, while the formal imperative and respectful indirect requests are acceptable.",
+    goal: "Ask the watchman to open the library door. The intended action is opening the door.",
     seconds: 85, phrases: ["open", "respectful", "casual"], hints: ["doorWord", "doorBlank", "open"], intro: "doorIntro", success: "escaped", requireRespect: true },
 ];
 
