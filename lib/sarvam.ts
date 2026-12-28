@@ -49,11 +49,12 @@ async function post<T>(product: string, path: string, payload: object, report: R
 
 export async function transcribe(audio: Blob, report: Report) {
   const form = new FormData();
-  form.set("file", audio, "marathi.wav");
+  form.set("file", audio, audio.type === "audio/mpeg" ? "marathi.mp3" : "marathi.wav");
   form.set("model", "saaras:v4");
   form.set("mode", "transcribe");
   form.set("language_code", targetLanguage.code);
   const response = await post<{ transcript: string }>("Saaras", "/speech-to-text", form, report);
+  if (typeof response.transcript !== "string") throw new SarvamError("Saaras", 502, "Saaras returned no transcript field.");
   return response.transcript.trim();
 }
 
