@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assess, gameReducer, initialGame } from "../lib/game.ts";
 import { checkWav, encodeWav } from "../lib/wav.ts";
+import { lines } from "../data/story.ts";
 
 const scores = { intent: .92, marathi: .95, polite: .89, rude: .04, natural: .90 };
 
@@ -18,6 +19,14 @@ test("the final door requires respect, and English and insults cannot pass", () 
   assert.equal(assess(scores, 2).passed, true);
 });
 
+test("the two taught door commands retain their register in either script", () => {
+  const wrongRegister = { ...scores, intent: .38, marathi: .42, polite: .25, rude: .81 };
+  assert.equal(assess(wrongRegister, 2, lines.respectful.roman + "!").passed, true);
+  assert.equal(assess(wrongRegister, 2, lines.respectful.mr).passed, true);
+  assert.equal(assess(scores, 2, lines.casual.roman).passed, false);
+  assert.equal(assess(scores, 2, lines.casual.mr).needsRespect, true);
+});
+
 test("code makes the key and door state transitions and keeps practice history", () => {
   let game = gameReducer(initialGame, { type: "start" });
   game = gameReducer(game, { type: "hint" });
@@ -28,9 +37,9 @@ test("code makes the key and door state transitions and keeps practice history",
   game = gameReducer(game, { type: "start" });
   game = gameReducer(game, pass);
   assert.equal(game.phase, "find");
-  game = gameReducer(game, { type: "spot", correct: false });
+  game = gameReducer(game, { type: "spot", spot: "book" });
   assert.equal(game.suspicion, 15);
-  game = gameReducer(game, { type: "spot", correct: true });
+  game = gameReducer(game, { type: "spot", spot: "under-table" });
   game = gameReducer(game, { type: "next" });
   game = gameReducer(game, { type: "start" });
   game = gameReducer(game, pass);

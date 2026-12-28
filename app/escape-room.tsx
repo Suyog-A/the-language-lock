@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useReducer, useRef, useState, type FormEvent } from "react";
+import type { SearchSpot } from "../data/scene.ts";
 import { lines, rooms, type LineId } from "../data/story.ts";
 import { helpLanguage, recordingSeconds, targetLanguage } from "../data/settings.ts";
-import { gameReducer, hintCosts, initialGame } from "../lib/game.ts";
+import { gameReducer, hintCosts, initialGame, keyLocation } from "../lib/game.ts";
 import { record } from "../lib/record.ts";
 import type { SpokenLine, Turn } from "../lib/turn.ts";
 import type { Timing } from "../lib/sarvam.ts";
@@ -12,10 +13,10 @@ import { LibraryScene } from "./library-scene";
 type LineMedia = { audio?: string; en: string; warnings: string[]; timings: Timing[] };
 type Activity = "mic" | "recording" | "turn" | "audio" | null;
 
-function Phrase({ id, play }: { id: LineId; play?: (id: LineId) => void }) {
+function Phrase({ id, play, english }: { id: LineId; play?: (id: LineId) => void; english?: string }) {
   const line = lines[id];
   return <div className="phrase">
-    <div><strong lang="mr">{line.mr}</strong><span>{line.roman}</span><small>{line.en}</small></div>
+    <div><strong lang={targetLanguage.code}>{line.mr}</strong><span>{line.roman}</span><small>{english || line.en}</small></div>
     {play && <button className="icon" aria-label={`Play “${line.en}”`} onClick={() => play(id)}>▶</button>}
   </div>;
 }
@@ -25,7 +26,7 @@ function Subtitle({ spoken, english, replay, label }: {
 }) {
   const line = "fixed" in spoken ? lines[spoken.fixed] : spoken.line;
   return <div className="subtitle"><div className="speaker-name">{label}</div>
-    <p lang="mr">{line.mr}</p>
+    <p lang={targetLanguage.code}>{line.mr}</p>
     <div className="subtitle-actions">
       {replay && <button type="button" onClick={replay}>▶ Replay</button>}
       <details key={line.mr}><summary>Show translation</summary><span>{line.roman}</span><span>{english || line.en}</span></details>
@@ -48,6 +49,7 @@ export function EscapeRoom() {
   const media = useRef(new Map<LineId, LineMedia>());
   const recorder = useRef<Awaited<ReturnType<typeof record>> | null>(null);
   const lock = useRef<Activity>(null);
+  const pendingMic = useRef<AbortController | null>(null);
   const stage = rooms[game.room];
   const counting = game.phase === "speak" || game.phase === "find";
   const seconds = Math.ceil(game.remaining / 1000);
@@ -74,6 +76,7 @@ export function EscapeRoom() {
   }, [game.phase]);
 
   useEffect(() => () => {
+    pendingMic.current?.abort();
     recorder.current?.finish(false);
     audio.current?.pause();
   }, []);
@@ -139,6 +142,7 @@ export function EscapeRoom() {
       const result = await response.json() as Turn | { error: string; timings: Timing[] };
       setTimings(result.timings || []);
       if ("error" in result) {
+        if (response.status === 422 && typeof input !== "string") setTyping(true);
         setMessage(result.error);
         return;
       }
@@ -159,11 +163,20 @@ export function EscapeRoom() {
         }
       } else if (result.reply.audio) startAudio(result.reply.audio);
       setMessage([...new Set(warnings)].join(" "));
-    } catch {
-      setMessage("The request could not finish. Check your connection and try again.");
+    } catch (error) {
+      const timedOut = error instanceof DOMException && error.name === "TimeoutError";
+      setMessage(timedOut ? "The watchman took too long to reply. Try again." : "The request could not finish. Check your connection and try again.");
     } finally {
       busy(null);
     }
+  }
+
+  function cancelMic() {
+    pendingMic.current?.abort();
+    pendingMic.current = null;
+    busy(null);
+    setTyping(true);
+    setMessage("Microphone setup cancelled. You can type your Marathi reply below.");
   }
 
   async function toggleMic() {
@@ -174,6 +187,8 @@ export function EscapeRoom() {
     }
     if (lock.current || game.phase !== "speak") return;
     busy("mic");
+    const permission = new AbortController();
+    pendingMic.current = permission;
     stopAudio();
     setMessage("");
     try {
@@ -181,13 +196,23 @@ export function EscapeRoom() {
       const capture = await record(clip => {
         recorder.current = null;
         void submit(clip);
-      });
+      }, permission.signal);
+      if (permission.signal.aborted) {
+        capture.finish(false);
+        return;
+      }
       recorder.current = capture;
       busy("recording");
-    } catch {
+    } catch (error) {
+      if (permission.signal.aborted) return;
       busy(null);
       setTyping(true);
-      setMessage("Microphone unavailable. Allow microphone access in your browser or type a Marathi reply below.");
+      const denied = error instanceof DOMException && error.name === "NotAllowedError";
+      setMessage(denied
+        ? "Microphone permission was denied. Allow access in your browser or type your Marathi reply."
+        : "Could not start the microphone. Check your audio device or type your Marathi reply.");
+    } finally {
+      if (pendingMic.current === permission) pendingMic.current = null;
     }
   }
 
@@ -210,10 +235,10 @@ export function EscapeRoom() {
     setTimings([]);
   }
 
-  function pickSpot(correct: boolean) {
-    if (lock.current) return;
-    dispatch({ type: "spot", correct });
-    if (correct) {
+  function pickSpot(spot: SearchSpot) {
+    if (lock.current || game.phase !== "find") return;
+    dispatch({ type: "spot", spot });
+    if (spot === keyLocation) {
       setHeard({ fixed: "found" });
       void playLine("found");
     } else setMessage("Nothing there. Replay the watchman’s directions and try another spot.");
@@ -246,7 +271,7 @@ export function EscapeRoom() {
 
     <div className="board">
       <div className="left-pane">
-        <LibraryScene room={game.room} phase={game.phase} suspicion={game.suspicion} onSpot={pickSpot} />
+        <LibraryScene room={game.room} phase={game.phase} suspicion={game.suspicion} onSpot={pickSpot} busy={Boolean(activity)} />
         <div className="meters">
           <div><span>Time left</span><strong className={seconds <= 15 ? "low" : ""}>
             {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
@@ -254,7 +279,7 @@ export function EscapeRoom() {
           <div><span>Suspicion</span><progress max={100} value={game.suspicion} aria-label="Suspicion" /><small>{game.suspicion}%</small></div>
         </div>
         {heard && renderSpoken(heard, "The watchman")}
-        {transcript && <p className="transcript">Your reply <span lang="mr">{transcript}</span></p>}
+        {transcript && <p className="transcript">Your reply <span lang={targetLanguage.code}>{transcript}</span></p>}
         {correction && renderSpoken(correction, game.phase === "speak" ? "Try saying" : "A more natural way to say it")}
       </div>
 
@@ -274,7 +299,9 @@ export function EscapeRoom() {
             {activity === "recording" ? "■  Stop recording" : activity === "turn" ? "Listening to your reply…" : activity === "mic" ? "Opening microphone…" : "Speak Marathi"}
           </button>
           <p className="fine">{activity === "recording" ? "Say your phrase now." : `Record up to ${recordingSeconds} seconds.`}</p>
-          <button className="text-button" onClick={() => setTyping(!typing)}>{typing ? "Hide typed reply" : "Type a reply instead"}</button>
+          <button className="text-button" onClick={activity === "mic" ? cancelMic : () => setTyping(!typing)}>
+            {activity === "mic" ? "Cancel microphone and type instead" : typing ? "Hide typed reply" : "Type a reply instead"}
+          </button>
           {typing && <form onSubmit={sendTyped}>
             <label htmlFor="typed">Marathi in Devanagari or Latin letters</label>
             <div className="type-row"><input id="typed" value={typed} onChange={event => setTyped(event.target.value)} maxLength={240} autoComplete="off" required />
@@ -295,8 +322,8 @@ export function EscapeRoom() {
               }
             }}>{game.hints >= 3 ? "All hints revealed" : `Reveal hint · −${hintCosts[game.hints]}s`}</button>
             {game.hints > 0 && <>
-              <Phrase id={stage.hints[game.hints - 1]} play={game.hints === 3 ? id => void playLine(id) : undefined} />
-              <p className="fine">{subtitles[stage.hints[game.hints - 1]]}</p>
+              <Phrase id={stage.hints[game.hints - 1]} english={subtitles[stage.hints[game.hints - 1]]}
+                play={game.hints === 3 ? id => void playLine(id) : undefined} />
             </>}
           </div>
         </>}

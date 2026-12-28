@@ -107,3 +107,15 @@ footer { padding: 24px 0; color: var(--muted); font-size: .75rem; }
   .spots button { padding: .35rem .45rem; font-size: .74rem; }
 }
 @media (prefers-reduced-motion: reduce) { .door { transition: none; } }
+
+.library-canvas { position: absolute; inset: 0; z-index: 0; visibility: hidden; }
+.scene-rendered .library-canvas { visibility: visible; }
+.scene-label, .view-toggle, .spots, .object-banner { z-index: 1; }
+.scene-label { position: relative; }
+.view-toggle { position: absolute; top: 13px; right: 13px; min-height: 38px; padding: .35rem .6rem; font-size: .74rem; background: #191d19ed; }
+.view-toggle:disabled { opacity: .82; }
+@media (max-width: 720px) {
+  .scene { min-height: clamp(215px, 60vw, 326px); }
+  .scene-label { margin: 10px; }
+  .view-toggle { top: 8px; right: 8px; min-height: 42px; }
+}

@@ -1,13 +1,22 @@
 import { recordingSeconds } from "../data/settings.ts";
 import { encodeWav } from "./wav.ts";
 
-export async function record(onFinish: (clip: Blob) => void) {
+export async function record(onFinish: (clip: Blob) => void, signal: AbortSignal) {
   const context = new AudioContext();
   let stream: MediaStream | undefined;
+  function release() {
+    stream?.getTracks().forEach(track => track.stop());
+    if (context.state !== "closed") void context.close().catch(() => {});
+  }
+  signal.addEventListener("abort", release, { once: true });
   try {
+    signal.throwIfAborted();
     await context.resume();
     stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    signal.throwIfAborted();
     await context.audioWorklet.addModule("/mic-processor.js");
+    signal.throwIfAborted();
+    signal.removeEventListener("abort", release);
     const source = context.createMediaStreamSource(stream);
     const node = new AudioWorkletNode(context, "language-lock-mic");
     const chunks: Float32Array[] = [];
@@ -21,8 +30,7 @@ export async function record(onFinish: (clip: Blob) => void) {
       source.disconnect();
       node.disconnect();
       node.port.close();
-      stream?.getTracks().forEach(track => track.stop());
-      void context.close();
+      release();
       if (!submit) return;
       const samples = new Float32Array(count);
       let offset = 0;
@@ -43,8 +51,8 @@ export async function record(onFinish: (clip: Blob) => void) {
     node.connect(context.destination);
     return { finish };
   } catch (error) {
-    stream?.getTracks().forEach(track => track.stop());
-    void context.close();
+    signal.removeEventListener("abort", release);
+    release();
     throw error;
   }
 }

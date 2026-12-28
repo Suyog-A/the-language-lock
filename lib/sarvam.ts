@@ -59,7 +59,7 @@ export async function transcribe(audio: Blob, report: Report) {
 }
 
 export type Scores = Record<"intent" | "marathi" | "polite" | "rude" | "natural", number>;
-export async function judge(utterance: string, goal: string, report: Report, registerExamples?: { respectful: string; familiar: string }): Promise<Scores> {
+export async function judge(utterance: string, goal: string, report: Report, registerExamples?: { respectful: string[]; familiar: string[] }): Promise<Scores> {
   const questions = {
     intent: "Does the utterance convey the requested action or question to a Marathi speaker? Judge meaning only, independently of politeness and grammar. A direct imperative may be a clear request even if it is rude. Accept short, imperfect and romanised phrasing. A bare object name or unrelated statement is insufficient.",
     marathi: "Is this a meaningful Marathi utterance in Devanagari or Latin script? Accept learner errors and Marathi-dominant code mixing. English-only is false.",

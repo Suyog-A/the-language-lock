@@ -15,10 +15,11 @@ export async function runTurn(roomIndex: number, input: string | Blob, timings: 
   const transcript = typeof input === "string" ? input : await transcribe(input, report);
   if (!/[\p{L}]/u.test(transcript)) throw new SarvamError("Saaras", 422, "No speech came through. Try again or type your Marathi reply.");
   const registerExamples = room.requireRespect ? {
-    respectful: lines.respectful.mr, familiar: lines.casual.mr,
+    respectful: [lines.respectful.mr, lines.respectful.roman],
+    familiar: [lines.casual.mr, lines.casual.roman],
   } : undefined;
   const scores = await judge(transcript.slice(0, 240), room.goal, report, registerExamples);
-  const decision = assess(scores, roomIndex);
+  const decision = assess(scores, roomIndex, transcript);
   const warnings: string[] = [];
   let reply: SpokenLine = { fixed: decision.passed ? room.success : decision.needsRespect ? "useRespect" : "retry" };
   let correction: SpokenLine | undefined = room.requireRespect && decision.needsRespect && !decision.passed

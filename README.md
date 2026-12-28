@@ -24,7 +24,7 @@ Open [http://localhost:3000](http://localhost:3000). Allow the microphone when p
 2. **Room 1.** Replay the water phrase, start the room, then say “Mala thoda paani dyaal ka?” Use Stop recording after you speak, or wait for the eight-second cap. The transcript and API timings should appear. The watchman should hand you a bottle and speak in Marathi. Expand his translation to see English and romanisation.
 3. **Fixed media.** Run `npm run cache:sarvam` before deployment. It saves Bulbul MP3s and Sarvam Translate results for fixed lines to `data/media-cache.json`. Replay a saved phrase and confirm it plays without another model call. Without a prepared file, the server caches fixed media in memory for the lifetime of its process.
 4. **Rooms 2 and 3.** Say “Killi kuthe aahe?” and follow the spoken direction. At the exit, try “Daar ughad,” then “Daar ughadaa.” Only the respectful request should open the door. Spend a hint to see the time cost, then check the hint history on the end card.
-5. **Fallbacks.** Deny mic permission and type a romanised Marathi reply. Try recording silence and verify you can retry. Let the timer expire, or fill suspicion with off-topic responses, then restart the room. The countdown pauses during API work. Confirm audio and controls on a phone over HTTPS.
+5. **3D and fallbacks.** Switch between views mid-room and confirm the room and timer carry on. In 3D, tap the book, door or table to search. Deny mic permission and type a romanised Marathi reply. Try recording silence and verify you can retry. Let the timer expire, or fill suspicion with off-topic responses, then restart the room. The countdown pauses during API work. Confirm audio and controls on a phone over HTTPS.
 
 ## Sarvam products
 
@@ -36,7 +36,7 @@ Open [http://localhost:3000](http://localhost:3000). Allow the microphone when p
 | Bulbul v3 | Generates Marathi MP3s for the watchman and phrase replay. |
 | Sarvam Translate v1 | Generates English subtitles and hint translations. Authored English remains available if translation fails. |
 
-API shapes come from the [official Sarvam documentation](https://docs.sarvam.ai/). All authored Marathi is in `data/story.ts`. The target and help languages are separate settings in `data/settings.ts`. The 2D scene is separate from the state reducer in `lib/game.ts`.
+API shapes come from the [official Sarvam documentation](https://docs.sarvam.ai/). All authored Marathi is in `data/story.ts`. The target and help languages are separate settings in `data/settings.ts`. The React Three Fiber room is separate from the state reducer in `lib/game.ts`. The fixed camera, low-poly geometry, and on-demand rendering keep the scene light. Use the button in the room to switch views. Devices without WebGL 2 use the 2D room automatically.
 
 ## Deploy on Vercel
 
