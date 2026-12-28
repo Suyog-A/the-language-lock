@@ -65,6 +65,7 @@ export function LibraryScene({ room, phase, suspicion, onSpot, busy }: {
         <div className="shelf left">{Array.from({ length: 6 }, (_, n) => <i key={n} />)}</div>
         <div className="arch"><div className="door"><i /></div></div>
         <div className="shelf right">{Array.from({ length: 6 }, (_, n) => <i key={n} />)}</div>
+        <div className="watchman-2d"><div className="watchman-face"><i /><b /></div></div>
         <div className="lamp" /><div className="pool" /><div className="desk" />
       </div>
       {mode === "3D" && <SceneErrorBoundary onUnavailable={fallBack}>

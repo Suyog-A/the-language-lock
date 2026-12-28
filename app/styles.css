@@ -119,3 +119,24 @@ footer { padding: 24px 0; color: var(--muted); font-size: .75rem; }
   .scene-label { margin: 10px; }
   .view-toggle { top: 8px; right: 8px; min-height: 42px; }
 }
+.watchman-2d {
+  position: absolute; bottom: 29%; left: 57%; width: clamp(35px, 9%, 56px); height: 28%;
+  background: linear-gradient(105deg, #53543e, #393e30);
+  border: 1px solid #605d44; border-radius: 40% 40% .18rem .18rem;
+}
+.watchman-face {
+  position: absolute; width: 68%; aspect-ratio: .87; bottom: 62%; left: 16%;
+  border-radius: 30% 30% 41% 41%; background: #ba8462; box-shadow: inset -3px -2px #9c6b50;
+}
+.watchman-face::before {
+  content: ""; position: absolute; top: -14%; left: -12%; width: 124%; height: 35%;
+  border-radius: .5rem .5rem .15rem .15rem; background: #394333; box-shadow: 0 3px #2f362a;
+}
+.watchman-face i {
+  position: absolute; top: 42%; left: 25%; width: 11%; aspect-ratio: 1;
+  background: #513a34; border-radius: 50%; box-shadow: .92em 0 #513a34; font-size: clamp(10px, 2vw, 14px);
+}
+.watchman-face b {
+  position: absolute; top: 64%; left: 32%; width: 36%; height: 12%;
+  border-radius: 65% 65% 35% 35%; background: #513a34;
+}
