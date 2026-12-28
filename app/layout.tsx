@@ -5,7 +5,7 @@ import "./styles.css";
 
 export const metadata: Metadata = {
   title: "The language Lock",
-  description: "A Marathi voice escape room set in an old library.",
+  description: "A Marathi and Kannada voice escape room set in an old library.",
 };
 
 export default function Layout({ children }: { children: ReactNode }) {

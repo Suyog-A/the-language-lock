@@ -1,5 +1,5 @@
 import { rooms } from "../../../data/story.ts";
-import { maxWavBytes } from "../../../data/settings.ts";
+import { defaultTarget, isTargetCode, maxWavBytes, targetLanguages } from "../../../data/settings.ts";
 import { checkWav } from "../../../lib/wav.ts";
 import { SarvamError, type Timing } from "../../../lib/sarvam.ts";
 import { runTurn } from "../../../lib/turn.ts";
@@ -13,6 +13,8 @@ export async function POST(request: Request) {
   if (Number(request.headers.get("content-length")) > maxWavBytes + 4096) return fail(413, "The recording is too large.");
   try {
     const form = await request.formData();
+    const language = form.get("language") ?? defaultTarget;
+    if (!isTargetCode(language)) return fail(400, "Choose Marathi or Kannada.");
     const stage = form.get("room");
     const room = Number(stage);
     if (typeof stage !== "string" || !/^\d$/.test(stage) || !rooms[room]) return fail(400, "Choose a room.");
@@ -22,10 +24,10 @@ export async function POST(request: Request) {
       const result = await checkWav(audio);
       if (result === "silence") return fail(422, "No speech heard. Move closer to the mic, or type your reply.");
       if (result === "invalid") return fail(422, "Record for at least a quarter of a second and at most eight seconds.");
-      return Response.json(await runTurn(room, audio, timings));
+      return Response.json(await runTurn(room, audio, timings, language));
     }
-    if (typeof text !== "string" || !/[\p{L}]/u.test(text) || text.length > 240) return fail(400, "Enter a short Marathi reply.");
-    return Response.json(await runTurn(room, text.trim(), timings));
+    if (typeof text !== "string" || !/[\p{L}]/u.test(text) || text.length > 240) return fail(400, `Enter a short ${targetLanguages[language].name} reply.`);
+    return Response.json(await runTurn(room, text.trim(), timings, language));
   } catch (error) {
     if (error instanceof SarvamError) return fail(error.status === 422 ? 422 : 502, error.message);
     if (error instanceof TypeError) return fail(400, "That input could not be read. Try again or type a reply.");

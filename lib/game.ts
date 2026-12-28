@@ -1,24 +1,26 @@
 import type { Scores } from "./sarvam.ts";
-import { lines, rooms, type LineId } from "../data/story.ts";
+import { linesFor, rooms, type LineId } from "../data/story.ts";
+import { defaultTarget, type TargetCode } from "../data/settings.ts";
 import type { SearchSpot } from "../data/scene.ts";
 
 export const hintCosts = [5, 10, 15] as const;
 
-function matchesTaughtForm(input: string, id: LineId) {
+function matchesTaughtForm(input: string, id: LineId, language: TargetCode) {
+  const line = linesFor(language)[id];
   const normalize = (text: string) => text.normalize("NFC").toLowerCase().replace(/[\p{P}\s]+/gu, "");
   const normalized = normalize(input);
-  return normalized === normalize(lines[id].mr) || normalized === normalize(lines[id].roman);
+  return normalized === normalize(line.native) || normalized === normalize(line.roman);
 }
 
-export function assess(scores: Scores, roomIndex: number, utterance = "") {
+export function assess(scores: Scores, roomIndex: number, utterance = "", language: TargetCode = defaultTarget) {
   const requiresRespect = rooms[roomIndex].requireRespect;
-  const knownRespectful = requiresRespect && (matchesTaughtForm(utterance, "respectful") || matchesTaughtForm(utterance, "open"));
-  const knownCasual = requiresRespect && matchesTaughtForm(utterance, "casual");
-  const understood = knownRespectful || knownCasual || (scores.intent >= 0.64 && scores.marathi >= 0.58);
+  const knownRespectful = requiresRespect && (matchesTaughtForm(utterance, "respectful", language) || matchesTaughtForm(utterance, "open", language));
+  const knownCasual = requiresRespect && matchesTaughtForm(utterance, "casual", language);
+  const understood = knownRespectful || knownCasual || (scores.intent >= 0.64 && scores.targetLanguage >= 0.58);
   const respectful = knownRespectful || (!knownCasual && scores.polite >= 0.59 && scores.rude < 0.65);
   const passed = understood && (knownRespectful || scores.rude < 0.78) && (!requiresRespect || respectful);
   const suspicion = passed ? Math.round(scores.rude * 12)
-    : Math.max(8, Math.round(24 * (1 - scores.intent) + 12 * (1 - scores.marathi)
+    : Math.max(8, Math.round(24 * (1 - scores.intent) + 12 * (1 - scores.targetLanguage)
       + 24 * scores.rude + (understood && !respectful ? 15 : 0)));
   return { passed, suspicion, needsCorrection: passed && !knownRespectful && (scores.natural < 0.62 || !respectful), needsRespect: understood && !respectful };
 }

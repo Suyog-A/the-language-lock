@@ -1,5 +1,5 @@
-import { EscapeRoom } from "./escape-room";
+import { LanguageMenu } from "./language-menu";
 
 export default function Home() {
-  return <EscapeRoom />;
+  return <LanguageMenu />;
 }

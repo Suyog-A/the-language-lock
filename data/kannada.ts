@@ -1,0 +1,30 @@
+import type { LanguageLine, LineId } from "./story.ts";
+
+// Kannada teaching copy, with beginner-friendly pronunciation and English help.
+export const kannadaLines = {
+  water: { native: "ನನಗೆ ಸ್ವಲ್ಪ ನೀರು ಕೊಡುತ್ತೀರಾ?", roman: "Nanage swalpa neeru kodutteera?", en: "Could you give me some water?" },
+  please: { native: "ದಯವಿಟ್ಟು", roman: "Dayavittu", en: "Please" },
+  thanks: { native: "ಧನ್ಯವಾದಗಳು", roman: "Dhanyavaadagalu", en: "Thank you" },
+  waterWord: { native: "ನೀರು", roman: "Neeru", en: "Water" },
+  waterBlank: { native: "ನನಗೆ ಸ್ವಲ್ಪ ___ ಕೊಡುತ್ತೀರಾ?", roman: "Nanage swalpa ___ kodutteera?", en: "Could you give me some ___?" },
+  greeting: { native: "ನಮಸ್ಕಾರ. ನಿಮಗೆ ಏನು ಬೇಕು?", roman: "Namaskaara. Nimage enu beku?", en: "Hello. What would you like?" },
+  bottle: { native: "ಇಗೋ, ನೀರು ತಗೊಳ್ಳಿ. ಬಾಟಲಿಯ ಮೇಲಿರುವ ಚೀಟಿಯನ್ನು ಓದಿ.", roman: "Igo, neeru tagolli. Baataliya meliruva cheetiyannu odi.", en: "Here’s some water. Read the note on the bottle." },
+  retry: { native: "ದಯವಿಟ್ಟು ಮತ್ತೊಮ್ಮೆ ಹೇಳಿ.", roman: "Dayavittu mattomme heli.", en: "Please say that again." },
+  key: { native: "ಕೀಲಿ ಎಲ್ಲಿದೆ?", roman: "Keeli ellide?", en: "Where is the key?" },
+  keyWord: { native: "ಕೀಲಿ", roman: "Keeli", en: "Key" },
+  keyBlank: { native: "___ ಎಲ್ಲಿದೆ?", roman: "___ ellide?", en: "Where is the ___?" },
+  under: { native: "ಮೇಜಿನ ಕೆಳಗೆ", roman: "Mejina kelage", en: "Under the table" },
+  book: { native: "ಪುಸ್ತಕದ ಒಳಗೆ", roman: "Pustakada olage", en: "Inside the book" },
+  note: { native: "ಕೀಲಿ ಎಲ್ಲಿದೆ ಎಂದು ಕೇಳಿ.", roman: "Keeli ellide endu keli.", en: "Ask where the key is." },
+  keyIntro: { native: "ಚೀಟಿಯನ್ನು ಓದಿದಿರಾ?", roman: "Cheetiyannu odidiraa?", en: "Did you read the note?" },
+  direction: { native: "ಕೀಲಿ ಮೇಜಿನ ಕೆಳಗೆ ಇದೆ.", roman: "Keeli mejina kelage ide.", en: "The key is under the table." },
+  found: { native: "ಹೌದು, ಅದೇ ಕೀಲಿ!", roman: "Haudu, ade keeli!", en: "Yes, that’s the key!" },
+  open: { native: "ದಯವಿಟ್ಟು ಬಾಗಿಲು ತೆರೆಯಿರಿ.", roman: "Dayavittu baagilu tereyiri.", en: "Please open the door." },
+  respectful: { native: "ಬಾಗಿಲು ತೆರೆಯಿರಿ", roman: "Baagilu tereyiri", en: "Open the door (respectful)" },
+  casual: { native: "ಬಾಗಿಲು ತೆರೆ", roman: "Baagilu tere", en: "Open the door (casual, with someone familiar)" },
+  doorWord: { native: "ಬಾಗಿಲು", roman: "Baagilu", en: "Door" },
+  doorBlank: { native: "ದಯವಿಟ್ಟು ___ ತೆರೆಯಿರಿ.", roman: "Dayavittu ___ tereyiri.", en: "Please open the ___." },
+  doorIntro: { native: "ಕೀಲಿ ಸಿಕ್ಕಿತು. ಈಗ ಏನು ಮಾಡಲಿ?", roman: "Keeli sikkitu. Eega enu maadali?", en: "You found the key. What shall I do now?" },
+  useRespect: { native: "ದಯವಿಟ್ಟು ಸ್ವಲ್ಪ ಗೌರವದಿಂದ ಮಾತನಾಡಿ.", roman: "Dayavittu swalpa gauravadinda maatanaadi.", en: "Please speak to me a little more respectfully." },
+  escaped: { native: "ಖಂಡಿತ. ಬಾಗಿಲು ತೆರೆಯುತ್ತೇನೆ.", roman: "Khandita. Baagilu tereyuttene.", en: "Of course. I’ll open the door." },
+} as const satisfies Record<LineId, LanguageLine>;

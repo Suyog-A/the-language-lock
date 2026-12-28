@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assess, gameReducer, initialGame } from "../lib/game.ts";
 import { checkWav, encodeWav } from "../lib/wav.ts";
-import { lines } from "../data/story.ts";
+import { lines, linesFor } from "../data/story.ts";
 
-const scores = { intent: .92, marathi: .95, polite: .89, rude: .04, natural: .90 };
+const scores = { intent: .92, targetLanguage: .95, polite: .89, rude: .04, natural: .90 };
 
 test("understandable beginner Marathi passes and receives a correction", () => {
   const result = assess({ ...scores, natural: .21 }, 0);
@@ -14,17 +14,21 @@ test("understandable beginner Marathi passes and receives a correction", () => {
 
 test("the final door requires respect, and English and insults cannot pass", () => {
   assert.equal(assess({ ...scores, polite: .12 }, 2).passed, false);
-  assert.equal(assess({ ...scores, marathi: .06 }, 0).passed, false);
+  assert.equal(assess({ ...scores, targetLanguage: .06 }, 0).passed, false);
   assert.equal(assess({ ...scores, rude: .92 }, 0).passed, false);
   assert.equal(assess(scores, 2).passed, true);
 });
 
 test("the two taught door commands retain their register in either script", () => {
-  const wrongRegister = { ...scores, intent: .38, marathi: .42, polite: .25, rude: .81 };
+  const wrongRegister = { ...scores, intent: .38, targetLanguage: .42, polite: .25, rude: .81 };
   assert.equal(assess(wrongRegister, 2, lines.respectful.roman + "!").passed, true);
-  assert.equal(assess(wrongRegister, 2, lines.respectful.mr).passed, true);
+  assert.equal(assess(wrongRegister, 2, lines.respectful.native).passed, true);
   assert.equal(assess(scores, 2, lines.casual.roman).passed, false);
-  assert.equal(assess(scores, 2, lines.casual.mr).needsRespect, true);
+  assert.equal(assess(scores, 2, lines.casual.native).needsRespect, true);
+  const kannada = linesFor("kn-IN");
+  assert.equal(assess(wrongRegister, 2, kannada.respectful.roman, "kn-IN").passed, true);
+  assert.equal(assess(wrongRegister, 2, kannada.open.native, "kn-IN").passed, true);
+  assert.equal(assess(scores, 2, kannada.casual.native, "kn-IN").passed, false);
 });
 
 test("code makes the key and door state transitions and keeps practice history", () => {
