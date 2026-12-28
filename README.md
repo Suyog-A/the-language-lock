@@ -40,14 +40,18 @@ API shapes come from the [official Sarvam documentation](https://docs.sarvam.ai/
 
 ## Deploy on Vercel
 
-Run `npm run build` and complete the live Room 1 test first. Import the private GitHub repository into Vercel as a Next.js project. Add `SARVAM_API_KEY` under the project’s Environment Variables, generate and commit the fixed media cache, then deploy. Test the HTTPS deployment on a phone so browser microphone access is available. Use a protected preview until you are ready to share your credit-backed API routes.
+Run `npm run build` and test all three rooms locally. Import the [public GitHub repository](https://github.com/Suyog-A/the-language-lock) into Vercel as a Next.js project, using the repository root. Add `SARVAM_API_KEY` as a server-side Production environment variable before you deploy. The fixed audio and subtitle cache is already committed.
+
+After deployment, open the HTTPS link on a phone, allow microphone access, and complete a run from the water request to the practice card. Check that the production URL opens in a private browser window before sharing it with judges.
 
 ## One-minute demo script
 
-**0:00–0:12** “This is The language Lock. You’re in a library after closing, and the watchman only speaks Marathi. Before you start, you can hear each phrase and read what it means.”
+| Time | Show on screen | Say |
+| --- | --- | --- |
+| 0:00–0:10 | Room 1 phrase cards. Replay the water request. | “You’re locked in a library. The watchman speaks Marathi, so let’s learn enough to get out.” |
+| 0:10–0:25 | Ask for water aloud, then show the transcript and bottle. | “Mala thoda paani dyaal ka?” Pause to let the watchman answer in Marathi. |
+| 0:25–0:38 | Ask where the key is, hear the directions, and choose under the table. | “Killi kuthe aahe?” |
+| 0:38–0:52 | Try the casual door request, then the respectful version. Show the closed door and the escape. | “Daar ughad.” Pause for feedback. “He’s a stranger, so let’s use the respectful form. Daar ughadaa.” |
+| 0:52–1:00 | Show the end card and its suggested practice phrase. | “You just used Marathi to escape. The game shows where you needed help and gives you one phrase to practise again.” |
 
-**0:12–0:26** Replay the water phrase, start Room 1, and say “Mala thoda paani dyaal ka?” “Saaras transcribes my voice and Prism checks whether my request makes sense. The watchman gives me water and there’s a note on the bottle.”
-
-**0:26–0:43** “The note tells me to ask where the key is.” Ask “Killi kuthe aahe?”, replay the directions if needed, and choose under the table.
-
-**0:43–1:00** “Now I’m speaking to someone I don’t know, so I say ‘Daar ughadaa.’” Open the door and show the end card. “It shows where I needed hints and gives me a phrase to practise again.”
+Leave room for the watchman’s voice. Trim waiting time between rooms to fit one minute.
