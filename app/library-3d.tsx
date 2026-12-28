@@ -10,7 +10,7 @@ type Vec3 = [number, number, number];
 type Palette = typeof scenePalettes[number];
 type Props = {
   room: number; phase: Phase; suspicion: number; onSpot: (spot: SearchSpot) => void;
-  onUnavailable: () => void; onReady: () => void; reducedMotion: boolean;
+  onUnavailable: () => void; onReady: () => void; reducedMotion: boolean; speaking: boolean;
 };
 
 const bookColors = ["#a7654e", "#b79a63", "#576d63", "#898594", "#8d5c54", "#758574"];
@@ -115,7 +115,29 @@ function Table({ palette, room, phase, onSpot }: {
   </group>;
 }
 
-function Watchman() {
+function Watchman({ speaking, reducedMotion }: Pick<Props, "speaking" | "reducedMotion">) {
+  const head = useRef<Group>(null);
+  const arm = useRef<Group>(null);
+  const motion = useRef({ elapsed: 0, strength: 0 });
+  const invalidate = useThree(state => state.invalidate);
+
+  useEffect(() => { invalidate(); }, [speaking, reducedMotion, invalidate]);
+
+  useFrame((state, delta) => {
+    if (!head.current || !arm.current) return;
+    const active = speaking && !reducedMotion;
+    const step = Math.min(delta, .05);
+    const pose = motion.current;
+    pose.strength = reducedMotion ? 0 : active
+      ? Math.min(1, pose.strength + step * 4)
+      : Math.max(0, pose.strength - step * 5);
+    pose.elapsed = pose.strength ? pose.elapsed + step : 0;
+    const nod = Math.sin(pose.elapsed * 5.5);
+    head.current.rotation.x = nod * .10 * pose.strength;
+    arm.current.rotation.z = (.62 + .20 * Math.sin(pose.elapsed * 4)) * pose.strength;
+    arm.current.rotation.x = -.30 * pose.strength;
+    if (active || pose.strength > 0) state.invalidate();
+  });
   const uniform = "#484d39";
   const cap = "#353e30";
   const skin = "#bd8969";
@@ -128,29 +150,36 @@ function Watchman() {
     </mesh>
     <Box at={[-.10, 1.11, .19]} size={[.14, .17, .075]} color="#8c7755" rotation={[0, 0, -.32]} />
     <Box at={[.10, 1.11, .19]} size={[.14, .17, .075]} color="#8c7755" rotation={[0, 0, .32]} />
-    <mesh position={[0, 1.47, .018]} scale={[.285, .36, .27]}>
-      <sphereGeometry args={[1, 10, 8]} />
-      <meshStandardMaterial color={skin} flatShading />
-    </mesh>
-    {[-1, 1].map(side => <group key={side}>
-      <Box at={[side * .266, 1.46, .025]} size={[.07, .13, .105]} color="#a97356" />
-      <Box at={[side * .105, 1.535, .241]} size={[.044, .032, .026]} color={hair} />
-      <Box at={[side * .068, 1.407, .263]} size={[.15, .042, .027]} color={hair} rotation={[0, 0, side * .18]} />
-    </group>)}
-    <Box at={[0, 1.47, .278]} size={[.067, .102, .070]} color="#cf9b75" />
-    <mesh position={[0, 1.765, 0]} scale={[1, 1, .83]}>
-      <cylinderGeometry args={[.271, .317, .185, 9]} />
-      <meshStandardMaterial color={cap} flatShading />
-    </mesh>
-    <mesh position={[0, 1.69, .106]} scale={[1, 1, .85]}>
-      <cylinderGeometry args={[.347, .347, .045, 10]} />
-      <meshStandardMaterial color={cap} flatShading />
-    </mesh>
-    <Box at={[0, 1.76, .252]} size={[.07, .057, .03]} color="#c29856" />
+    <Box at={[-.316, .87, .025]} size={[.16, .37, .17]} color={uniform} rotation={[0, 0, -.15]} />
+    <group ref={arm} position={[.315, 1.035, .025]}>
+      <Box at={[.04, -.17, 0]} size={[.16, .32, .17]} color={uniform} rotation={[0, 0, .15]} />
+      <Box at={[.063, -.365, 0]} size={[.13, .105, .13]} color={skin} />
+    </group>
+    <group ref={head} position-y={1.25}>
+      <mesh position={[0, .22, .018]} scale={[.285, .36, .27]}>
+        <sphereGeometry args={[1, 10, 8]} />
+        <meshStandardMaterial color={skin} flatShading />
+      </mesh>
+      {[-1, 1].map(side => <group key={side}>
+        <Box at={[side * .266, .21, .025]} size={[.07, .13, .105]} color="#a97356" />
+        <Box at={[side * .105, .285, .241]} size={[.044, .032, .026]} color={hair} />
+        <Box at={[side * .068, .157, .263]} size={[.15, .042, .027]} color={hair} rotation={[0, 0, side * .18]} />
+      </group>)}
+      <Box at={[0, .22, .278]} size={[.067, .102, .070]} color="#cf9b75" />
+      <mesh position={[0, .515, 0]} scale={[1, 1, .83]}>
+        <cylinderGeometry args={[.271, .317, .185, 9]} />
+        <meshStandardMaterial color={cap} flatShading />
+      </mesh>
+      <mesh position={[0, .44, .106]} scale={[1, 1, .85]}>
+        <cylinderGeometry args={[.347, .347, .045, 10]} />
+        <meshStandardMaterial color={cap} flatShading />
+      </mesh>
+      <Box at={[0, .51, .252]} size={[.07, .057, .03]} color="#c29856" />
+    </group>
   </group>;
 }
 
-function SceneContents({ room, phase, suspicion, onSpot, onUnavailable, onReady, reducedMotion }: Props) {
+function SceneContents({ room, phase, suspicion, onSpot, onUnavailable, onReady, reducedMotion, speaking }: Props) {
   const palette = scenePalettes[room];
   const gl = useThree(state => state.gl);
   const camera = useThree(state => state.camera);
@@ -199,7 +228,7 @@ function SceneContents({ room, phase, suspicion, onSpot, onUnavailable, onReady,
     <Box at={[2.92, 1.67, -2.78]} size={[.61, .70, .08]} color={palette.trim} />
     <Box at={[2.92, 1.67, -2.72]} size={[.48, .54, .05]} color={palette.accent} />
     <Door open={phase === "escaped"} palette={palette} reducedMotion={reducedMotion} onActivate={searching ? () => onSpot("door") : undefined} />
-    <Watchman />
+    <Watchman speaking={speaking} reducedMotion={reducedMotion} />
     <Table room={room} phase={phase} palette={palette} onSpot={onSpot} />
     {room === 1 && phase === "cleared" && <group position={[.37, 1, .8]}>
       <mesh rotation-x={Math.PI / 2}><torusGeometry args={[.075, .024, 5, 10]} /><meshStandardMaterial color="#e5bb59" /></mesh>

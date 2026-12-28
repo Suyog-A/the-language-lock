@@ -43,6 +43,7 @@ export function EscapeRoom() {
   const [transcript, setTranscript] = useState("");
   const [timings, setTimings] = useState<Timing[]>([]);
   const [heard, setHeard] = useState<SpokenLine | null>(null);
+  const [watchmanSpeaking, setWatchmanSpeaking] = useState(false);
   const [correction, setCorrection] = useState<SpokenLine | null>(null);
   const [subtitles, setSubtitles] = useState<Partial<Record<LineId, string>>>({});
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -89,14 +90,24 @@ export function EscapeRoom() {
   function stopAudio() {
     audio.current?.pause();
     audio.current = null;
+    setWatchmanSpeaking(false);
   }
 
-  function startAudio(base64: string) {
+  function startAudio(base64: string, watchmanVoice = false) {
     stopAudio();
     const player = new Audio("data:audio/mpeg;base64," + base64);
     audio.current = player;
+    if (watchmanVoice) {
+      const setSpeaking = (speaking: boolean) => {
+        if (audio.current === player) setWatchmanSpeaking(speaking);
+      };
+      player.onplaying = () => setSpeaking(true);
+      player.onpause = player.onended = player.onerror = player.onwaiting = () => setSpeaking(false);
+    }
     void player.play().catch(() => {
-      if (audio.current === player) setMessage(previous => previous || "Tap Replay to hear the watchman.");
+      if (audio.current !== player) return;
+      setWatchmanSpeaking(false);
+      setMessage(previous => previous || "Tap Replay to hear the line.");
     });
   }
 
@@ -111,14 +122,14 @@ export function EscapeRoom() {
     return result;
   }
 
-  async function playLine(id: LineId) {
+  async function playLine(id: LineId, watchmanVoice = false) {
     if (lock.current) return;
     busy("audio");
     setMessage("");
     try {
       const result = await loadLine(id);
       if (result.timings.length) setTimings(result.timings);
-      if (result.audio) startAudio(result.audio);
+      if (result.audio) startAudio(result.audio, watchmanVoice);
       if (result.warnings.length) setMessage(result.warnings.join(" "));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Audio is unavailable.");
@@ -156,12 +167,12 @@ export function EscapeRoom() {
         try {
           const fixed = await loadLine(result.reply.fixed);
           setTimings([...result.timings, ...fixed.timings]);
-          if (fixed.audio) startAudio(fixed.audio);
+          if (fixed.audio) startAudio(fixed.audio, true);
           warnings = [...warnings, ...fixed.warnings];
         } catch {
           warnings.push("The watchman’s audio could not load. Tap Replay to try again.");
         }
-      } else if (result.reply.audio) startAudio(result.reply.audio);
+      } else if (result.reply.audio) startAudio(result.reply.audio, true);
       setMessage([...new Set(warnings)].join(" "));
     } catch (error) {
       const timedOut = error instanceof DOMException && error.name === "TimeoutError";
@@ -220,7 +231,7 @@ export function EscapeRoom() {
     if (lock.current) return;
     dispatch({ type: "start" });
     setHeard({ fixed: stage.intro });
-    void playLine(stage.intro);
+    void playLine(stage.intro, true);
   }
 
   function changeRoom(action: "next" | "retry") {
@@ -240,7 +251,7 @@ export function EscapeRoom() {
     dispatch({ type: "spot", spot });
     if (spot === keyLocation) {
       setHeard({ fixed: "found" });
-      void playLine("found");
+      void playLine("found", true);
     } else setMessage("Nothing there. Replay the watchman’s directions and try another spot.");
   }
 
@@ -249,13 +260,13 @@ export function EscapeRoom() {
     if (typed.trim()) void submit(typed.trim());
   }
 
-  function renderSpoken(spoken: SpokenLine, label: string) {
+  function renderSpoken(spoken: SpokenLine, label: string, watchmanVoice = false) {
     if ("fixed" in spoken) {
       const id = spoken.fixed;
-      return <Subtitle spoken={spoken} english={subtitles[id]} replay={() => void playLine(id)} label={label} />;
+      return <Subtitle spoken={spoken} english={subtitles[id]} replay={() => void playLine(id, watchmanVoice)} label={label} />;
     }
     const recording = spoken.audio;
-    return <Subtitle spoken={spoken} replay={recording ? () => { if (!lock.current) startAudio(recording); } : undefined} label={label} />;
+    return <Subtitle spoken={spoken} replay={recording ? () => { if (!lock.current) startAudio(recording, watchmanVoice); } : undefined} label={label} />;
   }
 
   return <main className="shell">
@@ -271,14 +282,14 @@ export function EscapeRoom() {
 
     <div className="board">
       <div className="left-pane">
-        <LibraryScene room={game.room} phase={game.phase} suspicion={game.suspicion} onSpot={pickSpot} busy={Boolean(activity)} />
+        <LibraryScene room={game.room} phase={game.phase} suspicion={game.suspicion} onSpot={pickSpot} busy={Boolean(activity)} speaking={watchmanSpeaking} />
         <div className="meters">
           <div><span>Time left</span><strong className={seconds <= 15 ? "low" : ""}>
             {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
           </strong>{counting && activity && activity !== "recording" && <small>Paused</small>}</div>
           <div><span>Suspicion</span><progress max={100} value={game.suspicion} aria-label="Suspicion" /><small>{game.suspicion}%</small></div>
         </div>
-        {heard && renderSpoken(heard, "The watchman")}
+        {heard && renderSpoken(heard, "The watchman", true)}
         {transcript && <p className="transcript">Your reply <span lang={targetLanguage.code}>{transcript}</span></p>}
         {correction && renderSpoken(correction, game.phase === "speak" ? "Try saying" : "A more natural way to say it")}
       </div>

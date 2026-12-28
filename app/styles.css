@@ -140,3 +140,21 @@ footer { padding: 24px 0; color: var(--muted); font-size: .75rem; }
   position: absolute; top: 64%; left: 32%; width: 36%; height: 12%;
   border-radius: 65% 65% 35% 35%; background: #513a34;
 }
+
+.watchman-2d::after {
+  content: ""; position: absolute; left: 86%; top: 25%; width: 23%; height: 58%;
+  border-radius: .27rem .27rem .38rem .38rem;
+  background: linear-gradient(#484d39 0 75%, #ba8462 75%); transform-origin: 50% 12%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scene[data-speaking="true"] .watchman-face { transform-origin: center 85%; animation: watchman-nod 1.15s ease-in-out infinite; }
+  .scene[data-speaking="true"] .watchman-2d::after { animation: watchman-gesture 1.55s ease-in-out infinite; }
+}
+@keyframes watchman-nod {
+  0%, 100% { transform: rotate(0); }
+  48% { transform: translateY(6%) rotate(-6deg); }
+}
+@keyframes watchman-gesture {
+  0%, 100% { transform: rotate(-9deg); }
+  55% { transform: rotate(-39deg); }
+}

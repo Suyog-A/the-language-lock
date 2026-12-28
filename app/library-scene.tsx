@@ -15,8 +15,8 @@ class SceneErrorBoundary extends Component<{ children: ReactNode; onUnavailable:
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-export function LibraryScene({ room, phase, suspicion, onSpot, busy }: {
-  room: number; phase: Phase; suspicion: number; onSpot: (spot: SearchSpot) => void; busy: boolean;
+export function LibraryScene({ room, phase, suspicion, onSpot, busy, speaking }: {
+  room: number; phase: Phase; suspicion: number; onSpot: (spot: SearchSpot) => void; busy: boolean; speaking: boolean;
 }) {
   const [mode, setMode] = useState<"2D" | "3D">("2D");
   const [ready, setReady] = useState(false);
@@ -55,7 +55,7 @@ export function LibraryScene({ room, phase, suspicion, onSpot, busy }: {
   const view = mode === "3D" && ready ? "3D" : "2D";
 
   return (
-    <section className={`scene stage-${room} ${suspicion >= 55 ? "alert" : ""} ${phase === "escaped" ? "open" : ""} ${view === "3D" ? "scene-rendered" : ""}`} aria-label={rooms[room].location} data-view={view}>
+    <section className={`scene stage-${room} ${suspicion >= 55 ? "alert" : ""} ${phase === "escaped" ? "open" : ""} ${view === "3D" ? "scene-rendered" : ""}`} aria-label={rooms[room].location} data-view={view} data-speaking={speaking}>
       <div className="scene-label"><i /> {rooms[room].location}</div>
       <button className="view-toggle" type="button" onClick={() => selectMode(mode === "3D" ? "2D" : "3D")}
         disabled={unavailable} aria-label={unavailable ? "3D unavailable. Using 2D view." : `Switch to ${mode === "3D" ? "2D" : "3D"} view`}>
@@ -70,7 +70,7 @@ export function LibraryScene({ room, phase, suspicion, onSpot, busy }: {
       </div>
       {mode === "3D" && <SceneErrorBoundary onUnavailable={fallBack}>
         <Library3D room={room} phase={phase} suspicion={suspicion} onSpot={onSpot}
-          onReady={markReady} onUnavailable={fallBack} reducedMotion={reducedMotion} />
+          onReady={markReady} onUnavailable={fallBack} reducedMotion={reducedMotion} speaking={speaking} />
       </SceneErrorBoundary>}
       {phase === "find" && <div className="spots" aria-label="Search locations">
         {searchSpots.map(spot => <button key={spot.id} disabled={busy} onClick={() => onSpot(spot.id)}>{spot.label}</button>)}
