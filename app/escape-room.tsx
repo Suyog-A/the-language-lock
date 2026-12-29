@@ -12,6 +12,7 @@ import { LibraryScene } from "./library-scene";
 
 type LineMedia = { audio?: string; en: string; warnings: string[]; timings: Timing[] };
 type Activity = "mic" | "recording" | "turn" | "audio" | null;
+type PracticeAttempt = Pick<Turn, "transcript" | "passed" | "correction">;
 
 function Phrase({ id, language, play, english }: { id: LineId; language: TargetCode; play?: (id: LineId) => void; english?: string }) {
   const line = getLine(language, id);
@@ -50,6 +51,9 @@ export function EscapeRoom({ language, story, onLanguageMenu }: { language: Targ
   const [heard, setHeard] = useState<SpokenLine | null>(null);
   const [watchmanSpeaking, setWatchmanSpeaking] = useState(false);
   const [correction, setCorrection] = useState<SpokenLine | null>(null);
+  const [reviewCorrections, setReviewCorrections] = useState<Partial<Record<number, SpokenLine>>>({});
+  const [practiceRoom, setPracticeRoom] = useState<number | null>(null);
+  const [practiceAttempt, setPracticeAttempt] = useState<PracticeAttempt | null>(null);
   const [subtitles, setSubtitles] = useState<Partial<Record<LineId, string>>>({});
   const audio = useRef<HTMLAudioElement | null>(null);
   const media = useRef(new Map<LineId, LineMedia>());
@@ -57,6 +61,7 @@ export function EscapeRoom({ language, story, onLanguageMenu }: { language: Targ
   const lock = useRef<Activity>(null);
   const pendingMic = useRef<AbortController | null>(null);
   const stage = rooms[game.room];
+  const activeRoom = game.phase === "speak" ? game.room : game.phase === "escaped" ? practiceRoom : null;
   const counting = game.phase === "speak" || game.phase === "find";
   const seconds = Math.ceil(game.remaining / 1000);
 
@@ -144,13 +149,15 @@ export function EscapeRoom({ language, story, onLanguageMenu }: { language: Targ
   }
 
   async function submit(input: string | Blob) {
-    if ((lock.current && lock.current !== "recording") || game.phase !== "speak") return;
+    if ((lock.current && lock.current !== "recording") || activeRoom === null) return;
+    const practising = game.phase === "escaped";
+    if (practising) setPracticeAttempt(null);
     busy("turn");
     stopAudio();
     setMessage("");
     setTimings([]);
     const form = new FormData();
-    form.set("room", String(game.room));
+    form.set("room", String(activeRoom));
     form.set("language", language);
     form.set("story", story);
     if (typeof input === "string") form.set("text", input);
@@ -164,8 +171,14 @@ export function EscapeRoom({ language, story, onLanguageMenu }: { language: Targ
         setMessage(result.error);
         return;
       }
-      setTranscript(result.transcript);
       setTyped("");
+      if (practising) {
+        setPracticeAttempt({ transcript: result.transcript, passed: result.passed, correction: result.correction });
+        setMessage(result.warnings.join(" "));
+        return;
+      }
+      setTranscript(result.transcript);
+      if (result.passed) setReviewCorrections(previous => ({ ...previous, [activeRoom]: result.correction }));
       setHeard(result.reply);
       setCorrection(result.correction || null);
       dispatch({ type: "turn", passed: result.passed, suspicion: result.suspicion, transcript: result.transcript });
@@ -203,7 +216,7 @@ export function EscapeRoom({ language, story, onLanguageMenu }: { language: Targ
       recorder.current = null;
       return;
     }
-    if (lock.current || game.phase !== "speak") return;
+    if (lock.current || activeRoom === null) return;
     busy("mic");
     const permission = new AbortController();
     pendingMic.current = permission;
@@ -267,6 +280,17 @@ export function EscapeRoom({ language, story, onLanguageMenu }: { language: Targ
     if (typed.trim()) void submit(typed.trim());
   }
 
+  function changePractice(room: number | null) {
+    if (lock.current) return;
+    stopAudio();
+    setPracticeRoom(room);
+    setPracticeAttempt(null);
+    setTyping(false);
+    setTyped("");
+    setMessage("");
+    setTimings([]);
+  }
+
   function renderSpoken(spoken: SpokenLine, label: string, watchmanVoice = false) {
     if ("fixed" in spoken) {
       const id = spoken.fixed;
@@ -274,6 +298,24 @@ export function EscapeRoom({ language, story, onLanguageMenu }: { language: Targ
     }
     const recording = spoken.audio;
     return <Subtitle language={language} spoken={spoken} replay={recording ? () => { if (!lock.current) startAudio(recording, watchmanVoice); } : undefined} label={label} />;
+  }
+
+  function replyControls(practise = false) {
+    return <>
+      <button className={`primary mic ${activity === "recording" ? "recording" : ""}`}
+        disabled={Boolean(activity && activity !== "recording")} onClick={() => void toggleMic()}>
+        {activity === "recording" ? "■  Stop recording" : activity === "turn" ? "Listening to your reply…" : activity === "mic" ? "Opening microphone…" : practise ? "Speak your practice reply" : `Speak ${targetLanguage.name}`}
+      </button>
+      <p className="fine">{activity === "recording" ? "Say your phrase now." : `Record up to ${recordingSeconds} seconds.`}</p>
+      <button className="text-button" onClick={activity === "mic" ? cancelMic : () => setTyping(!typing)}>
+        {activity === "mic" ? "Cancel microphone and type instead" : typing ? "Hide typed reply" : "Type a reply instead"}
+      </button>
+      {typing && <form onSubmit={sendTyped}>
+        <label htmlFor="typed">{targetLanguage.name} in {targetLanguage.script} or Latin letters</label>
+        <div className="type-row"><input id="typed" value={typed} onChange={event => setTyped(event.target.value)} maxLength={240} autoComplete="off" required />
+          <button disabled={Boolean(activity) || !typed.trim()} type="submit">Send</button></div>
+      </form>}
+    </>;
   }
 
   return <main className="shell">
@@ -315,19 +357,7 @@ export function EscapeRoom({ language, story, onLanguageMenu }: { language: Targ
           <p className="fine">The timer starts when you begin.</p>
         </>}
         {game.phase === "speak" && <>
-          <button className={`primary mic ${activity === "recording" ? "recording" : ""}`}
-            disabled={Boolean(activity && activity !== "recording")} onClick={() => void toggleMic()}>
-            {activity === "recording" ? "■  Stop recording" : activity === "turn" ? "Listening to your reply…" : activity === "mic" ? "Opening microphone…" : `Speak ${targetLanguage.name}`}
-          </button>
-          <p className="fine">{activity === "recording" ? "Say your phrase now." : `Record up to ${recordingSeconds} seconds.`}</p>
-          <button className="text-button" onClick={activity === "mic" ? cancelMic : () => setTyping(!typing)}>
-            {activity === "mic" ? "Cancel microphone and type instead" : typing ? "Hide typed reply" : "Type a reply instead"}
-          </button>
-          {typing && <form onSubmit={sendTyped}>
-            <label htmlFor="typed">{targetLanguage.name} in {targetLanguage.script} or Latin letters</label>
-            <div className="type-row"><input id="typed" value={typed} onChange={event => setTyped(event.target.value)} maxLength={240} autoComplete="off" required />
-              <button disabled={Boolean(activity) || !typed.trim()} type="submit">Send</button></div>
-          </form>}
+          {replyControls()}
           <div className="hints">
             <button disabled={game.hints >= 3 || Boolean(activity)} onClick={() => {
               dispatch({ type: "hint" });
@@ -360,15 +390,52 @@ export function EscapeRoom({ language, story, onLanguageMenu }: { language: Targ
           <button className="primary" disabled={Boolean(activity)} onClick={() => changeRoom("retry")}>Retry {stepLabel.toLowerCase()}</button>
         </>}
         {game.phase === "escaped" && <div className="end-card">
-          {[false, true].map(helped => <section key={String(helped)}><h2>{helped ? "Phrases you used with hints" : "Phrases you used without hints"}</h2>
-            {game.results.filter(result => result.helped === helped).length === 0 && <p className="fine">None this run.</p>}
-            {game.results.filter(result => result.helped === helped).map(result => <div className="phrase" key={result.room}><div><strong>{result.transcript}</strong><small>{rooms[result.room].task}</small></div></div>)}
-          </section>)}
-          <h2>Practise this again</h2>
-          <Phrase language={language} id={rooms[game.results.find(result => result.helped)?.room ?? 2].hints[2]} play={id => void playLine(id)} />
-          <button className="primary" onClick={() => window.location.reload()}>Play again</button>
+          <h2>Review and practise</h2>
+          <p className="fine">Try any phrase again without the timer or suspicion meter affecting your run.</p>
+          {game.results.map(result => {
+            const reviewRoom = rooms[result.room];
+            const suggestion = reviewCorrections[result.room];
+            const natural: SpokenLine = suggestion && ("fixed" in suggestion || suggestion.audio)
+              ? suggestion
+              : { fixed: reviewRoom.hints[2] };
+            const line = "fixed" in natural ? getLine(language, natural.fixed) : natural.line;
+            const clip = "fixed" in natural ? undefined : natural.audio;
+            const open = practiceRoom === result.room;
+            return <article className="review-phrase" key={result.room} aria-labelledby={`review-${result.room}`}>
+              <header className="review-title">
+                <h3 id={`review-${result.room}`}>{reviewRoom.title}</h3>
+                <span>{result.helped ? "Used hints" : "No hints"}</span>
+              </header>
+              <dl className="review-comparison">
+                <div><dt>You said</dt><dd lang={language}>{result.transcript}</dd></div>
+                <div><dt>A natural version</dt><dd lang={language}>{line.native}</dd>
+                  <dd className="review-roman">{line.roman}</dd></div>
+                <div><dt>English meaning</dt><dd>{line.en}</dd></div>
+              </dl>
+              <div className="review-actions">
+                <button type="button" disabled={Boolean(activity)} onClick={() => {
+                  if ("fixed" in natural) void playLine(natural.fixed);
+                  else if (clip && !lock.current) startAudio(clip);
+                }}>Hear it</button>
+                <button type="button" disabled={Boolean(activity)} aria-expanded={open}
+                  onClick={() => changePractice(open ? null : result.room)}>
+                  {open ? "Close practice" : "Try saying it again"}
+                </button>
+              </div>
+              {open && <div className="practice-reply">
+                {replyControls(true)}
+                {practiceAttempt && <div className="practice-result" role="status">
+                  <strong>{practiceAttempt.passed ? "That gets the meaning across." : "Try the example above once more."}</strong>
+                  <p>Your practice reply <span lang={language}>{practiceAttempt.transcript}</span></p>
+                </div>}
+                {practiceAttempt?.correction && renderSpoken(practiceAttempt.correction, "Try this version")}
+                {message && <p className="status" role="status">{message}</p>}
+              </div>}
+            </article>;
+          })}
+          <button className="primary" disabled={Boolean(activity)} onClick={() => window.location.reload()}>Play again</button>
         </div>}
-        <p className="status" role="status">{message}</p>
+        {practiceRoom === null && <p className="status" role="status">{message}</p>}
       </section>
     </div>
     {timings.length > 0 && <details className="timings" open>
